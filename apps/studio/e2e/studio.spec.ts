@@ -215,10 +215,13 @@ test("installation code follows the settings and copies exactly", async ({ page,
 
 test("construction animates, replays, and stays still for reduced motion", async ({ browser }) => {
   const page = await browser.newPage({ reducedMotion: "no-preference" });
-  await page.goto("http://127.0.0.1:3212/studio?from=2026-12-02&to=2026-12-31&duration=1");
   const size = () => city(page).evaluate((e) => e.innerHTML.length);
-  await expect.poll(size).toBeGreaterThan(20_000);
+  // The finished city's size, measured without animation.
+  await page.goto("http://127.0.0.1:3212/studio?from=2026-12-02&to=2026-12-31&animate=0");
+  await page.waitForLoadState("networkidle");
   const full = await size();
+  await page.goto("http://127.0.0.1:3212/studio?from=2026-12-02&to=2026-12-31&duration=1");
+  await expect.poll(size).toBe(full);
   await page.getByRole("button", { name: "Replay" }).click();
   expect(await size()).toBeLessThan(full);
   await expect.poll(size).toBe(full);
@@ -226,7 +229,7 @@ test("construction animates, replays, and stays still for reduced motion", async
 
   const still = await browser.newPage({ reducedMotion: "reduce" });
   await still.goto("http://127.0.0.1:3212/studio?from=2026-12-02&to=2026-12-31&duration=6");
-  await expect.poll(() => city(still).evaluate((e) => e.innerHTML.length), { timeout: 2000 }).toBeGreaterThan(20_000);
+  await expect.poll(() => city(still).evaluate((e) => e.innerHTML.length), { timeout: 2000 }).toBe(full);
   await still.close();
 });
 
