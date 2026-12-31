@@ -29,10 +29,27 @@ export type FetchOptions = {
   request?: typeof fetch;
   sleep?: (ms: number) => Promise<unknown>;
   warn?: (message: string) => void;
+  /** Tighter bounds for callers that answer a waiting person instead of running in the background. */
+  attempts?: number;
+  timeoutMs?: number;
+  maxWaitMs?: number;
+  /** Total API requests, retries included. Splitting a busy range stops here. */
+  maxRequests?: number;
 };
 
+export type GitHubErrorCode =
+  | "unauthorized" | "forbidden" | "rate_limited" | "not_found" | "unavailable" | "timeout" | "incomplete" | "invalid";
+
+/** A failure with a stable code, so callers never have to match message text. */
+export class GitHubError extends Error {
+  readonly code: GitHubErrorCode;
+  constructor(code: GitHubErrorCode, message: string) { super(message); this.code = code; }
+}
+
 /** The response is well formed but does not itemise every commit GitHub says exists. */
-export class IncompleteError extends Error {}
+export class IncompleteError extends GitHubError {
+  constructor(message: string) { super("incomplete", message); }
+}
 
 const isCount = (value: unknown): value is number => Number.isSafeInteger(value) && (value as number) >= 0;
 
@@ -99,11 +116,16 @@ function retryDelay(response: Response): number | null {
   return null;
 }
 
-async function query(token: string, variables: object, options: FetchOptions): Promise<any> {
+type Budget = { requests: number };
+
+async function query(token: string, variables: object, options: FetchOptions, budget: Budget): Promise<any> {
+  const { attempts = ATTEMPTS, timeoutMs = 30_000, maxWaitMs = MAX_WAIT_MS } = options;
   const request = options.request ?? fetch;
   const sleep = options.sleep ?? ((ms: number) => new Promise((done) => setTimeout(done, ms)));
-  let failure = "";
-  for (let attempt = 0; attempt < ATTEMPTS; attempt++) {
+  let failure = "", code: GitHubErrorCode = "unavailable";
+  for (let attempt = 0; attempt < attempts; attempt++) {
+    if (budget.requests-- <= 0) throw new GitHubError("incomplete", "This range needs more GitHub requests than allowed.");
+    code = "unavailable";
     let wait = 1000 * 2 ** attempt;
     try {
       const response = await request("https://api.github.com/graphql", {
@@ -114,7 +136,7 @@ async function query(token: string, variables: object, options: FetchOptions): P
           Accept: "application/json",
           "User-Agent": "CommitCity",
         },
-        signal: AbortSignal.timeout(30_000),
+        signal: AbortSignal.timeout(timeoutMs),
         body: JSON.stringify({ query: QUERY, variables }),
       });
       const hint = retryDelay(response);
@@ -124,42 +146,43 @@ async function query(token: string, variables: object, options: FetchOptions): P
       const types: string[] = Array.isArray(body?.errors) ? body.errors.map((e: any) => String(e?.type ?? "UNKNOWN")) : [];
 
       if (response.status === 401) {
-        throw new FatalError("GitHub rejected the token (HTTP 401). It may be expired, revoked or mistyped.");
+        throw new GitHubError("unauthorized", "GitHub rejected the token (HTTP 401). It may be expired, revoked or mistyped.");
       }
       const limited = response.status === 429 || types.includes("RATE_LIMITED") || (response.status === 403 && hint !== null);
       if (limited) {
         failure = "GitHub rate limit reached. Try again later.";
+        code = "rate_limited";
         if (hint !== null) wait = hint;
-        if (wait > MAX_WAIT_MS) throw new FatalError(failure);
+        if (wait > maxWaitMs) throw new GitHubError(code, failure);
       } else if (response.status >= 500) {
         failure = `GitHub API is unavailable (HTTP ${response.status}).`;
       } else if (response.status === 403) {
-        throw new FatalError("GitHub denied access (HTTP 403). Check the token's permissions and any organization SSO requirement.");
+        throw new GitHubError("forbidden", "GitHub denied access (HTTP 403). Check the token's permissions and any organization SSO requirement.");
       } else if (!response.ok) {
-        throw new FatalError(`GitHub API request failed (HTTP ${response.status}).`);
+        throw new GitHubError("unavailable", `GitHub API request failed (HTTP ${response.status}).`);
       } else if (types.includes("NOT_FOUND")) {
-        throw new FatalError("GitHub user not found. Organizations have no commit history of their own; set a personal username.");
+        throw new GitHubError("not_found", "GitHub user not found. Organizations have no commit history of their own; set a personal username.");
       } else if (types.length) {
         // Partial data next to an error is never usable. Only the type is safe to print.
         const safe = types.map((t) => t.replace(/[^A-Za-z_]/g, "")).join(", ");
-        throw new FatalError(`GitHub GraphQL returned an error (${safe}). Check the token and contribution access.`);
+        throw new GitHubError("invalid", `GitHub GraphQL returned an error (${safe}). Check the token and contribution access.`);
       } else if (body === undefined) {
         failure = "GitHub returned a response that is not JSON.";
       } else {
         return body;
       }
     } catch (error) {
-      if (error instanceof FatalError) throw new Error(error.message);
-      failure = error instanceof Error && error.name === "TimeoutError"
+      if (error instanceof GitHubError) throw error;
+      const timedOut = error instanceof Error && error.name === "TimeoutError";
+      code = timedOut ? "timeout" : "unavailable";
+      failure = timedOut
         ? "GitHub API request timed out."
         : "Could not reach the GitHub API.";
     }
-    if (attempt < ATTEMPTS - 1) await sleep(wait);
+    if (attempt < attempts - 1) await sleep(wait);
   }
-  throw new Error(`${failure} Gave up after ${ATTEMPTS} attempts.`);
+  throw new GitHubError(code, `${failure} Gave up after ${attempts} attempts.`);
 }
-
-class FatalError extends Error {}
 
 export async function fetchGitHub(
   username: string, dates: string[], token: string, options: FetchOptions = {},
@@ -168,13 +191,14 @@ export async function fetchGitHub(
   if (!LOGIN.test(username)) throw new Error("Invalid GitHub login.");
   let login = username;
   let restricted = false;
+  const budget: Budget = { requests: options.maxRequests ?? Infinity };
 
   // The API has no cursor over repositories, only a cap of 100. Shorter windows hold fewer
   // repositories, so an incomplete window is split until every commit is itemised.
   async function collect(window: string[]): Promise<Day[]> {
     const body = await query(token.trim(), {
       login: username, from: window[0] + "T00:00:00Z", to: window.at(-1) + "T23:59:59Z",
-    }, options);
+    }, options, budget);
     const user = body?.data?.user;
     if (!user || typeof user.login !== "string") throw new Error("GitHub user was not returned.");
     login = user.login;

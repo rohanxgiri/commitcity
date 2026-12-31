@@ -27,9 +27,10 @@ Node runs the TypeScript directly, so there is no build step.
 | `src/github.ts`, `src/data.ts` | Fetching and daily totals |
 | `src/layout.ts` | Scales, positions and animation timing |
 | `src/architecture.ts`, `src/themes.ts`, `src/render.ts` | Drawing |
-| `src/animation.ts`, `src/gif.ts` | Rasterizing and GIF encoding |
+| `src/animation.ts`, `src/frames.ts`, `src/gif.ts` | Rasterizing and GIF encoding. `frames.ts` and `gif.ts` also run in browsers, so they use no Node APIs |
 | `src/output.ts`, `src/history.ts`, `src/publish.ts` | Replacing files, checking against the last image, and committing |
 | `scripts/live-check.ts`, `test/caller/` | Live test |
+| `apps/studio/` | The website, a separate package. See [docs/STUDIO.md](docs/STUDIO.md) |
 
 Contributions are accepted under the [MIT License](LICENSE).
 

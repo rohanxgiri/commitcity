@@ -3,7 +3,9 @@ import { metrics, type Day } from "./data.ts";
 export type Scale = "sqrt" | "linear";
 
 export const WIDTH = 900;
-const LEFT = 46, RIGHT = 24, HEADER = 74;
+/** Narrow drawing for phone screens, where a 900-unit image would shrink its labels beyond reading. */
+export const COMPACT_WIDTH = 400;
+const LEFT = 46, RIGHT = 24, HEADER = 74, COMPACT_HEADER = 92;
 /** Longer ranges wrap into rows, so labels stay readable at GitHub's README column width. */
 const DAYS_PER_ROW = 31;
 
@@ -31,20 +33,22 @@ export function axisTicks(max: number, plotHeight: number, scale: Scale): number
   return ticks.sort((a, b) => a - b);
 }
 
-export function layout(days: Day[], scale: Scale, options: { counts?: boolean; stats?: boolean } = {}) {
-  const { counts = true, stats: showStats = true } = options;
+export function layout(days: Day[], scale: Scale, options: { counts?: boolean; stats?: boolean; compact?: boolean } = {}) {
+  const { counts = true, stats: showStats = true, compact = false } = options;
+  const width = compact ? COMPACT_WIDTH : WIDTH, header = compact ? COMPACT_HEADER : HEADER;
   const stats = metrics(days);
   const max = Math.max(1, stats.max);
-  const rowCount = Math.ceil(days.length / DAYS_PER_ROW);
+  const chartWidth = width - LEFT - RIGHT;
+  const rowLimit = compact ? Math.floor(DAYS_PER_ROW * chartWidth / (WIDTH - LEFT - RIGHT)) : DAYS_PER_ROW;
+  const rowCount = Math.ceil(days.length / rowLimit);
   const perRow = Math.ceil(days.length / rowCount);
   const plotHeight = rowCount === 1 ? 172 : 124;
   const labels = counts ? 36 : 22;
-  const chartWidth = WIDTH - LEFT - RIGHT;
   const step = Math.min(60, chartWidth / perRow);
   const inset = (chartWidth - step * perRow) / 2;
   const buildingWidth = Math.round(Math.min(34, step * 0.8));
   const rows = Array.from({ length: rowCount }, (_, row) => ({
-    row, base: HEADER + plotHeight + row * (plotHeight + labels + 20),
+    row, base: header + plotHeight + row * (plotHeight + labels + 20),
   }));
   const buildings: Building[] = days.map((day, i) => {
     const row = Math.floor(i / perRow);
@@ -57,8 +61,8 @@ export function layout(days: Day[], scale: Scale, options: { counts?: boolean; s
   });
   const chartBottom = rows.at(-1)!.base + labels;
   return {
-    width: WIDTH, height: chartBottom + (showStats ? 66 : 12), left: LEFT, right: RIGHT,
-    plotHeight, max, step, stats, scale, rows, perRow, buildings, chartBottom, counts, showStats,
+    width, height: chartBottom + (showStats ? 66 : 12), left: LEFT, right: RIGHT,
+    plotHeight, max, step, stats, scale, rows, perRow, buildings, chartBottom, counts, showStats, compact,
   };
 }
 

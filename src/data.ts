@@ -35,6 +35,23 @@ export function dateRange(end: string, days: number): string[] {
     new Date(endMs - (days - 1 - i) * DAY_MS).toISOString().slice(0, 10));
 }
 
+/** Every date from `from` to `to`, both inclusive. */
+export function dateSpan(from: string, to: string): string[] {
+  const days = (parseDate(to) - parseDate(from)) / DAY_MS + 1;
+  if (days < 1) throw new Error("The start date must not be after the end date.");
+  if (days > MAX_DAYS) throw new Error(`A date range can cover at most ${MAX_DAYS} days.`);
+  return dateRange(to, days);
+}
+
+/** First and last date of a calendar month given as YYYY-MM. */
+export function monthSpan(month: string): { from: string; to: string } {
+  const from = month + "-01";
+  const start = new Date(parseDate(from));
+  // Day 0 of the next month is the last day of this one, whatever its length.
+  const to = new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth() + 1, 0)).toISOString().slice(0, 10);
+  return { from, to };
+}
+
 /** Sums rows per date and fills missing dates with zero. */
 export function normalizeDaily(dates: string[], rows: Day[], rejectOutside = false): Day[] {
   const sums = new Map<string, number>(dates.map((date) => [date, 0]));

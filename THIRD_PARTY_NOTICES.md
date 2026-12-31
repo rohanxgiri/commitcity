@@ -32,3 +32,16 @@ These are downloaded at install time and are not part of this repository.
 | [@resvg/resvg-wasm](https://github.com/yisibl/resvg-js) 2.6.2 | Drawing GIF frames | [MPL-2.0](https://www.mozilla.org/MPL/2.0/) |
 | [typescript](https://github.com/microsoft/TypeScript) | Development only | Apache-2.0 |
 | [@types/node](https://github.com/DefinitelyTyped/DefinitelyTyped) | Development only | MIT |
+
+## CommitCity Studio
+
+The website in `apps/studio` installs these from npm. Its pages deliver the fonts above, Archivo, and `@resvg/resvg-wasm` to browsers, unmodified.
+
+| Package | Used for | License |
+| --- | --- | --- |
+| [@resvg/resvg-wasm](https://github.com/yisibl/resvg-js) 2.6.2 | Drawing GIF frames in the browser | [MPL-2.0](https://www.mozilla.org/MPL/2.0/) |
+| [Archivo](https://github.com/Omnibus-Type/Archivo), via Fontsource | Interface font. Copyright 2020 The Archivo Project Authors | [OFL-1.1](https://openfontlicense.org) |
+| [next](https://github.com/vercel/next.js), [react, react-dom](https://github.com/facebook/react) | Website framework | MIT |
+| [tailwindcss](https://github.com/tailwindlabs/tailwindcss) | Styles, at build time | MIT |
+| [@playwright/test](https://github.com/microsoft/playwright) | Development only | Apache-2.0 |
+| [@axe-core/playwright](https://github.com/dequelabs/axe-core-npm) | Development only | MPL-2.0 |

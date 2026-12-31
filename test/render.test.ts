@@ -118,3 +118,24 @@ test("construction is ordered, monotone and finishes exactly", () => {
   const demo = demoSeries(dateRange("2026-12-31", 30));
   assert.equal(renderSvg(demo, "paper", "sqrt", 0.98), renderSvg(demo, "paper"), "city has settled before the last frame");
 });
+
+test("the compact drawing is narrower, keeps every day and the same proportions", () => {
+  const series = demoSeries(dateRange("2026-12-31", 90));
+  const wide = layout(series.days, "sqrt"), narrow = layout(series.days, "sqrt", { compact: true });
+  assert.equal(wide.width, 900);
+  assert.equal(narrow.width, 400);
+  assert.equal(narrow.buildings.length, 90);
+  assert.ok(narrow.rows.length > wide.rows.length);
+  assert.ok(narrow.buildings.every((b) => b.x >= 0 && b.x + b.width <= 400));
+  narrow.buildings.forEach((b, i) => assert.ok(Math.abs(b.height / narrow.plotHeight - wide.buildings[i]!.height / wide.plotHeight) < 1e-9));
+  assert.match(renderSvg(series, "paper", "sqrt", 1, { compact: true }), /viewBox="0 0 400 /);
+});
+
+test("an id prefix keeps inlined skylines apart and changes nothing else", () => {
+  const series = demoSeries(dateRange("2026-12-31", 40));
+  const plain = renderSvg(series, "graphite"), prefixed = renderSvg(series, "graphite", "sqrt", 1, { idPrefix: "a-" });
+  const ids = [...prefixed.matchAll(/ id="([^"]+)"/g)].map((m) => m[1]!);
+  assert.ok(ids.length >= 4 && ids.every((id) => id.startsWith("a-")));
+  assert.equal(prefixed.replaceAll("a-title", "title").replaceAll("a-desc", "desc").replaceAll("a-row", "row"), plain);
+  assert.throws(() => renderSvg(series, "graphite", "sqrt", 1, { idPrefix: '"><script>' }), /id prefix/);
+});

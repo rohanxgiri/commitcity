@@ -10,6 +10,14 @@ export type Frame = { rgba: Uint8Array; delay: number };
 const TRANSPARENT = 255;
 const EXACT_COLORS = 48;
 
+/** Plain typed arrays instead of Buffer, so the encoder also runs in browsers. */
+function concat(parts: Uint8Array[]): Uint8Array {
+  const out = new Uint8Array(parts.reduce((size, part) => size + part.length, 0));
+  let at = 0;
+  for (const part of parts) { out.set(part, at); at += part.length; }
+  return out;
+}
+
 const key = (rgba: Uint8Array, i: number) => (rgba[i]! << 16) | (rgba[i + 1]! << 8) | rgba[i + 2]!;
 
 /** Up to 255 colors: the most common ones exactly, the rest (antialiasing) by median cut. */
@@ -101,7 +109,7 @@ export class GifEncoder {
 
   constructor(width: number, height: number, palette: number[]) {
     this.width = width; this.height = height; this.palette = palette;
-    const header = [...Buffer.from("GIF89a"), width & 255, width >> 8, height & 255, height >> 8, 0xf7, 0, 0];
+    const header = [...new TextEncoder().encode("GIF89a"), width & 255, width >> 8, height & 255, height >> 8, 0xf7, 0, 0];
     for (let i = 0; i < 256; i++) { const c = palette[i] ?? 0; header.push(c >> 16, (c >> 8) & 255, c & 255); }
     this.chunks.push(Uint8Array.from(header));
   }
@@ -144,7 +152,7 @@ export class GifEncoder {
     this.flush();
     this.pending = {
       delay,
-      body: Buffer.concat([
+      body: concat([
         Uint8Array.of(TRANSPARENT, 0, 0x2c, x0 & 255, x0 >> 8, y0 & 255, y0 >> 8, w & 255, w >> 8, h & 255, h >> 8, 0),
         lzw(pixels),
       ]),
@@ -162,6 +170,6 @@ export class GifEncoder {
 
   finish(): Uint8Array {
     this.flush();
-    return Buffer.concat([...this.chunks, Uint8Array.of(0x3b)]);
+    return concat([...this.chunks, Uint8Array.of(0x3b)]);
   }
 }

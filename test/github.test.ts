@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { dateRange } from "../src/data.ts";
-import { aggregateCollection, fetchGitHub } from "../src/github.ts";
+import { aggregateCollection, fetchGitHub, GitHubError } from "../src/github.ts";
 
 const TOKEN = "fake-token-value";
 const dates = dateRange("2026-12-31", 4);
@@ -145,4 +145,25 @@ test("private mode discloses itself and warns about contributions it cannot see"
   const series = await fetchGitHub("Example", dates, TOKEN, { ...s.options, includePrivate: true, excludeRepos: ["a/b"], warn: (m) => warnings.push(m) });
   assert.equal(series.note, "public + private, some excluded");
   assert.equal(warnings.length, 1);
+});
+
+test("failures carry stable codes and callers can tighten the bounds", async () => {
+  const code = (expected: string) => (e: unknown) => e instanceof GitHubError && e.code === expected;
+  const http = (status: number, headers = {}) => () => new Response("{}", { status, headers });
+  const fail = (s: ReturnType<typeof server>, extra = {}) => fetchGitHub("Example", dates, TOKEN, { ...s.options, ...extra });
+  await assert.rejects(fail(server(http(401))), code("unauthorized"));
+  await assert.rejects(fail(server(http(403))), code("forbidden"));
+  await assert.rejects(fail(server(() => Response.json({ errors: [{ type: "NOT_FOUND" }] }))), code("not_found"));
+  await assert.rejects(fail(server(() => { throw new DOMException("x", "TimeoutError"); })), code("timeout"));
+
+  const down = server(http(502));
+  await assert.rejects(fail(down, { attempts: 2 }), code("unavailable"));
+  assert.equal(down.calls.length, 2);
+  const limited = server(http(429, { "retry-after": "10" }));
+  await assert.rejects(fail(limited, { maxWaitMs: 2000 }), code("rate_limited"));
+  assert.equal(limited.calls.length, 1);
+  // Every window claims more pages, so splitting would continue down to single days.
+  const busy = server(() => reply(collection([group("u/x", [], { more: true })])));
+  await assert.rejects(fail(busy, { maxRequests: 2 }), code("incomplete"));
+  assert.equal(busy.calls.length, 2);
 });

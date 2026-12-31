@@ -117,6 +117,7 @@ Images are written to `dist/`. Add `--format both` for GIFs, or run `node src/cl
 
 ## More
 
+- [Studio](docs/STUDIO.md): the website for exploring any period and generating this setup. Not deployed yet.
 - [Troubleshooting](docs/TROUBLESHOOTING.md)
 - [Contributing](CONTRIBUTING.md)
 - [Changelog](CHANGELOG.md)

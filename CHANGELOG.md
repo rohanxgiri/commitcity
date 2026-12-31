@@ -2,6 +2,13 @@
 
 This project follows [semantic versioning](https://semver.org).
 
+## [Unreleased]
+
+### Added
+
+- CommitCity Studio, a website in `apps/studio` for exploring public commit history. It is separate from the Action and never installed with it. See [docs/STUDIO.md](docs/STUDIO.md).
+- Engine support for calendar months and exact date ranges, a compact layout for phones, and stable error codes. Existing images are byte-for-byte unchanged.
+
 ## [1.0.0-rc.1] - 2026-12-31
 
 ### Added

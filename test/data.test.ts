@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { dateRange, normalizeDaily, parseDate, metrics, todayUtc } from "../src/data.ts";
+import { dateRange, dateSpan, monthSpan, normalizeDaily, parseDate, metrics, todayUtc } from "../src/data.ts";
 
 test("UTC calendar is inclusive and crosses leap days and years", () => {
   assert.deepEqual(dateRange("2024-03-01", 3), ["2024-02-28", "2024-02-29", "2024-03-01"]);
@@ -29,4 +29,24 @@ test("daily normalization sums duplicates, fills zero days and rejects bad rows"
   for (const commits of [-1, 1.5, NaN, "3" as any]) assert.throws(() => normalizeDaily(dates, [{ date: dates[0]!, commits }]));
   assert.throws(() => normalizeDaily(dates, [{ date: "2026-12-01", commits: 8 }], true), /outside/);
   assert.throws(() => normalizeDaily(dates, [null as any]), /object/);
+});
+
+test("date spans include both ends, across leap days and new year", () => {
+  assert.deepEqual(dateSpan("2028-02-28", "2028-03-01"), ["2028-02-28", "2028-02-29", "2028-03-01"]);
+  assert.deepEqual(dateSpan("2026-02-28", "2026-03-01"), ["2026-02-28", "2026-03-01"]);
+  assert.deepEqual(dateSpan("2026-12-31", "2027-01-01"), ["2026-12-31", "2027-01-01"]);
+  assert.deepEqual(dateSpan("2026-12-31", "2026-12-31"), ["2026-12-31"]);
+  assert.equal(dateSpan("2026-10-03", "2026-12-31").length, 90);
+  assert.throws(() => dateSpan("2026-10-02", "2026-12-31"), /at most 90/);
+  assert.throws(() => dateSpan("2026-12-31", "2026-12-30"), /must not be after/);
+  assert.throws(() => dateSpan("2026-02-29", "2026-03-01"), /Invalid date/);
+});
+
+test("month spans follow each month's real length", () => {
+  assert.deepEqual(monthSpan("2026-12"), { from: "2026-12-01", to: "2026-12-31" });
+  assert.equal(monthSpan("2026-02").to, "2026-02-28");
+  assert.equal(monthSpan("2028-02").to, "2028-02-29");
+  assert.equal(monthSpan("2000-02").to, "2000-02-29");
+  assert.equal(monthSpan("2026-04").to, "2026-04-30");
+  assert.throws(() => monthSpan("2026-13"), /Invalid date/);
 });

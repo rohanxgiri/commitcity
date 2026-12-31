@@ -3,7 +3,13 @@ import type { Series } from "./data.ts";
 import { axisTicks, constructionProgress, groundProgress, layout, lightingProgress, scaledHeight, type Scale } from "./layout.ts";
 import { themes, type ThemeName } from "./themes.ts";
 
-export type RenderOptions = { showCounts?: boolean; showStats?: boolean };
+export type RenderOptions = {
+  showCounts?: boolean; showStats?: boolean;
+  /** Narrow layout for phone screens. */
+  compact?: boolean;
+  /** Keeps ids unique when several skylines are inlined in one page. */
+  idPrefix?: string;
+};
 
 const ESCAPES: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&apos;" };
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ESCAPES[c]!);
@@ -25,7 +31,9 @@ export function renderSvg(
   if (!series.days.length) throw new Error("At least one day is required.");
   const t = themes[themeName];
   if (!t) throw new Error("Unknown theme.");
-  const l = layout(series.days, scale, { counts: options.showCounts, stats: options.showStats });
+  const l = layout(series.days, scale, { counts: options.showCounts, stats: options.showStats, compact: options.compact });
+  const id = options.idPrefix ?? "";
+  if (!/^[\w-]*$/.test(id)) throw new Error("Invalid id prefix.");
   const { width: W, height: H, left, plotHeight, stats, max } = l;
   const right = W - l.right, count = l.buildings.length;
   const from = series.days[0]!.date, to = series.days.at(-1)!.date;
@@ -39,10 +47,10 @@ export function renderSvg(
   const peaks = series.days.filter((d) => d.commits === stats.max).length;
   const isPeak = (commits: number) => stats.max > 0 && commits === stats.max && peaks <= 3;
 
-  let out = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-labelledby="title desc">
-<title id="title">CommitCity — ${esc(series.username)} — ${t.label}</title>
-<desc id="desc">${esc(summary)}</desc>
-<defs>${l.rows.map((row) => `<clipPath id="row${row.row}"><rect x="0" y="${row.base - plotHeight - 2}" width="${W}" height="${plotHeight + 2}"/></clipPath>`).join("")}</defs>
+  let out = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-labelledby="${id}title ${id}desc">
+<title id="${id}title">CommitCity — ${esc(series.username)} — ${t.label}</title>
+<desc id="${id}desc">${esc(summary)}</desc>
+<defs>${l.rows.map((row) => `<clipPath id="${id}row${row.row}"><rect x="0" y="${row.base - plotHeight - 2}" width="${W}" height="${plotHeight + 2}"/></clipPath>`).join("")}</defs>
 <rect width="${W}" height="${H}" rx="9" fill="${t.bg}"/>
 <rect x=".5" y=".5" width="${W - 1}" height="${H - 1}" rx="8.5" fill="none" stroke="${t.border}"/>
 <g font-family="${t.font}" fill="${t.text}">`;
@@ -52,8 +60,14 @@ export function renderSvg(
     ? text(22, 33, "$", `font-size="19" fill="${t.muted}"`) + text(42, 33, "commit-city", titleAttrs)
     : text(22, 33, themeName === "paper" ? "Commit City" : "COMMIT CITY", titleAttrs + (themeName === "graphite" ? ' letter-spacing="1.2"' : ""));
   out += text(22, 51, `${source} / @${series.username}`, `font-size="11" fill="${t.muted}"`);
-  out += text(W - 24, 32, period, `font-size="12" text-anchor="end"`);
-  out += text(W - 24, 51, `${count} ${count === 1 ? "DAY" : "DAYS"} · ${scaleName.toUpperCase()}`, `font-size="10" text-anchor="end" fill="${t.muted}"`);
+  const extent = `${count} ${count === 1 ? "DAY" : "DAYS"} · ${scaleName.toUpperCase()}`;
+  if (l.compact) {
+    out += text(22, 69, period, `font-size="12"`);
+    out += text(W - 24, 69, extent, `font-size="10" text-anchor="end" fill="${t.muted}"`);
+  } else {
+    out += text(W - 24, 32, period, `font-size="12" text-anchor="end"`);
+    out += text(W - 24, 51, extent, `font-size="10" text-anchor="end" fill="${t.muted}"`);
+  }
 
   const ground = groundProgress(progress);
   const ticks = axisTicks(stats.max, plotHeight, scale);
@@ -68,7 +82,7 @@ export function renderSvg(
       out += text(left - 10, y + 3, label, `font-size="${label.length > 5 ? 7 : 10}" text-anchor="end" fill="${t.muted}"`);
     }
 
-    out += `<g clip-path="url(#row${row.row})">`;
+    out += `<g clip-path="url(#${id}row${row.row})">`;
     for (const b of plots) {
       const rise = constructionProgress(b.i, count, progress);
       if (rise === 0) continue;
