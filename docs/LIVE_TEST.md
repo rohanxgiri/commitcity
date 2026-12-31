@@ -49,6 +49,6 @@ Also check that:
 
 ## 4. Record the result
 
-In `VERIFICATION.md`, add the date and links to the runs, then replace the line `Live integration: not run` with `Live integration: passed`. The release workflow looks for that exact line before it accepts a stable version.
+In `VERIFICATION.md`, add the date and links to the runs, then change the `Live integration:` line to exactly `Live integration: passed`. The release workflow looks for that exact line before it accepts a stable version.
 
 Delete the test repository when you are done.

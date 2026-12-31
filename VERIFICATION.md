@@ -1,6 +1,6 @@
 # Verification record: 1.0.0-rc.1
 
-Live integration: not run
+Live integration: awaiting maintainer approval
 
 Checked on 2026-12-31.
 
@@ -15,16 +15,24 @@ Checked on 2026-12-31.
 - **README markup:** GitHub's Markdown API keeps every source unchanged. GitHub rewrites relative `srcset` paths in repository READMEs.
 - **Dependencies:** `npm audit` reports no known vulnerabilities. npm verified the registry signatures.
 
+## Live results
+
+Run on GitHub on 2026-12-31 with only the built-in `GITHUB_TOKEN`.
+
+- **[CI](https://github.com/rohanxgiri/commitcity/actions/runs/53013502708):** 57 of 57 tests pass on Linux, Windows and macOS. The action smoke test and workflow lint pass.
+- **[Token visibility](https://github.com/rohanxgiri/commitcity/actions/runs/53013550695):** all eight checks pass. The token had read access to its own repository's contents, yet returned 13 public commits across 4 repositories, including both named in advance.
+- **Installation from a separate repository:** the reusable workflow [committed four images](https://github.com/rohanxgiri/commitcity-caller-test/actions/runs/53013552344), then [committed nothing when repeated](https://github.com/rohanxgiri/commitcity-caller-test/actions/runs/53013904054).
+- **[Real data](https://github.com/rohanxgiri/commitcity-caller-test/actions/runs/53014024956):** the image shows 1, 10 and 2 commits on December 13, 30 and 31. That matches the Git history of all four repositories. Two bot commits were correctly left out.
+- **GitHub page:** in Chrome, all images load, the animation plays once in both themes, and the right image appears for every combination of theme and reduced motion. Fixed GitHub themes were tested by setting the page attribute GitHub uses for signed-in visitors.
+
 ## Not yet verified
 
-- Any authenticated GitHub request. API tests use simulated responses.
-- Whether the built-in `GITHUB_TOKEN` sees public commits across repositories.
-- The action, reusable workflow, live test and release workflow on GitHub's runners.
-- macOS. CI covers it, but has not run yet.
-- The images on a real GitHub page.
-- Which fine-grained token permissions are enough for private repositories.
-
-[docs/LIVE_TEST.md](docs/LIVE_TEST.md) has the steps.
+- A run started by the daily schedule. Every run so far was started by hand.
+- Other browsers, phones, and a signed-in account with a fixed theme.
+- An account with commits in over 100 repositories, or in organizations with access restrictions.
+- Private repositories, and which fine-grained token permissions they need.
+- `publish-branch` and `replace-history` on GitHub. They pass against local Git remotes.
+- The release workflow.
 
 ## Notes
 

@@ -4,7 +4,7 @@
 
 You do not need to create a token. The workflow uses the `GITHUB_TOKEN` that GitHub issues for each job and expires afterwards.
 
-GitHub documents that token as limited to the repository running the workflow, and does not say whether it can read all of your public contributions. The [live test](LIVE_TEST.md) checks this directly.
+GitHub documents that token as limited to the repository running the workflow, and does not say whether it can read all of your public contributions. In our [live test](../VERIFICATION.md#live-results) it returned public commits from every repository we expected.
 
 The `contents: write` permission in the workflow is there to commit the images.
 
