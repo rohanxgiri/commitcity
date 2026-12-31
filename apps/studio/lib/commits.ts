@@ -25,11 +25,13 @@ export type HandlerOptions = {
 const MINUTE = 60_000;
 /** A lookup that has not finished by now is abandoned, whatever stage it reached. */
 const DEADLINE_MS = 25_000;
+/** Seconds the CDN may keep serving the last good answer while GitHub is failing. */
+const STALE_IF_ERROR = 21_600;
 
 function reply(outcome: Outcome, cacheSeconds: number, extra: Record<string, string> = {}): Response {
   const headers = {
     "Cache-Control": cacheSeconds
-      ? `public, max-age=60, s-maxage=${cacheSeconds}, stale-while-revalidate=${cacheSeconds}`
+      ? `public, max-age=60, s-maxage=${cacheSeconds}, stale-while-revalidate=${cacheSeconds}, stale-if-error=${STALE_IF_ERROR}`
       : "no-store",
     ...extra,
   };
@@ -45,8 +47,10 @@ export function createCommitsHandler(options: HandlerOptions) {
   const clients = new RateLimiter(options.perClient ?? 20, MINUTE, now);
   const instance = new RateLimiter(options.perInstance ?? 60, MINUTE, now);
 
-  async function lookUp(username: string, dates: string[]): Promise<Outcome> {
-    const deadline = AbortSignal.timeout(DEADLINE_MS);
+  /** After GitHub says the allowance is spent, asking again for every visitor only makes it worse. */
+  let pausedUntil = 0;
+
+  async function lookUp(username: string, dates: string[], deadline = AbortSignal.timeout(DEADLINE_MS), retried = false): Promise<Outcome> {
     try {
       const series = await fetchGitHub(username, dates, await tokens!.get(), {
         // Private repositories stay excluded: includePrivate is never set here.
@@ -61,7 +65,12 @@ export function createCommitsHandler(options: HandlerOptions) {
         log("CommitCity Studio: " + (error instanceof Error ? error.message : "unknown failure"));
         return { error: "unavailable" };
       }
-      if (error.code === "unauthorized") tokens!.reset();
+      if (error.code === "unauthorized") {
+        tokens!.reset();
+        // A revoked token is replaced once, unnoticed by the visitor.
+        if (!retried) return lookUp(username, dates, deadline, true);
+      }
+      if (error.code === "rate_limited") pausedUntil = now() + MINUTE;
       if (error.code === "not_found" || error.code === "rate_limited" || error.code === "incomplete" || error.code === "timeout") {
         return { error: error.code };
       }
@@ -98,6 +107,9 @@ export function createCommitsHandler(options: HandlerOptions) {
 
     let lookup = inFlight.get(key);
     if (!lookup) {
+      if (now() < pausedUntil) {
+        return reply({ error: "rate_limited" }, 0, { "Retry-After": String(Math.ceil((pausedUntil - now()) / 1000)) });
+      }
       const wait = clients.take(clientKey(req.headers)) || instance.take("all");
       if (wait) return reply({ error: "too_many_requests" }, 0, { "Retry-After": String(wait) });
       lookup = lookUp(username, dates).finally(() => inFlight.delete(key));

@@ -36,7 +36,20 @@ export function installationTokens(
   let pending: Promise<string> | undefined;
 
   async function mint(): Promise<string> {
-    const response = await request(`https://api.github.com/app/installations/${credentials.installationId}/access_tokens`, {
+    // One quick retry covers a dropped connection or a brief outage. Refusals are final.
+    let response = await ask().catch(() => null);
+    if (!response || response.status >= 500) response = await ask();
+    // The status is safe to report. The body is not: it could echo parts of the request.
+    if (!response.ok) throw new Error(`GitHub refused an installation token (HTTP ${response.status}).`);
+    const body = await response.json() as { token?: unknown; expires_at?: unknown };
+    const expires = Date.parse(String(body.expires_at));
+    if (typeof body.token !== "string" || !Number.isFinite(expires)) throw new Error("GitHub returned an unexpected installation token.");
+    current = { token: body.token, expires };
+    return body.token;
+  }
+
+  function ask(): Promise<Response> {
+    return request(`https://api.github.com/app/installations/${credentials.installationId}/access_tokens`, {
       method: "POST",
       headers: {
         Authorization: "Bearer " + signJwt(credentials, now()),
@@ -45,15 +58,8 @@ export function installationTokens(
         "User-Agent": "CommitCity",
       },
       body: JSON.stringify({ permissions: { metadata: "read" } }),
-      signal: AbortSignal.timeout(8000),
+      signal: AbortSignal.timeout(5000),
     });
-    // The status is safe to report. The body is not: it could echo parts of the request.
-    if (!response.ok) throw new Error(`GitHub refused an installation token (HTTP ${response.status}).`);
-    const body = await response.json() as { token?: unknown; expires_at?: unknown };
-    const expires = Date.parse(String(body.expires_at));
-    if (typeof body.token !== "string" || !Number.isFinite(expires)) throw new Error("GitHub returned an unexpected installation token.");
-    current = { token: body.token, expires };
-    return body.token;
   }
 
   return {

@@ -122,11 +122,12 @@ function UsernameForm({ current, onSubmit }: { current: string; onSubmit: (usern
     if (name !== current) onSubmit(name);
   };
   return (
-    <form onSubmit={submit} noValidate>
+    // The action and field name make it work even when submitted before the page is interactive.
+    <form action="/studio" onSubmit={submit} noValidate>
       <label htmlFor="studio-username" className="mb-2 block text-sm font-medium">GitHub username</label>
       <div className="flex gap-2">
         <input
-          id="studio-username" className="field font-mono" value={value} onChange={(e) => setValue(e.target.value)}
+          id="studio-username" name="username" className="field font-mono" value={value} onChange={(e) => setValue(e.target.value)}
           autoComplete="off" autoCapitalize="none" spellCheck={false} aria-invalid={Boolean(error)} aria-describedby={error ? "username-error" : undefined}
         />
         <button className="btn shrink-0">Load</button>

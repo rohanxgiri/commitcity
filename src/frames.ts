@@ -39,7 +39,11 @@ export function rasterizeWith(
 export async function encodeAnimation(
   series: Series, theme: ThemeName, scale: Scale, seconds: number, options: RenderOptions,
   rasterize: (svg: string) => Pixels | Promise<Pixels>,
-  onProgress: (fraction: number) => void = () => {},
+  { onProgress = () => {}, lookahead = 1 }: {
+    onProgress?: (fraction: number) => void;
+    /** Frames requested at once, for rasterizers that work in parallel. Never affects the output. */
+    lookahead?: number;
+  } = {},
 ): Promise<Uint8Array> {
   const last = Math.round(seconds * FPS);
   const frame = async (progress: number) => rasterize(renderSvg(series, theme, scale, progress, options));
@@ -49,8 +53,15 @@ export async function encodeAnimation(
   for (const progress of [0, 0.35, 0.7]) samples.push((await frame(progress)).rgba);
   const encoder = new GifEncoder(final.width, final.height, buildPalette(samples));
 
+  const queue: Promise<Pixels>[] = [];
+  let next = 0;
   for (let i = 0; i < last; i++) {
-    encoder.add({ rgba: (await frame(i / last)).rgba, delay: 100 / FPS });
+    while (next < last && queue.length < lookahead) {
+      const pending = frame(next++ / last);
+      pending.catch(() => {}); // reported when its turn comes
+      queue.push(pending);
+    }
+    encoder.add({ rgba: (await queue.shift()!).rgba, delay: 100 / FPS });
     onProgress((i + 1) / last);
   }
   encoder.add({ rgba: final.rgba, delay: 300 });

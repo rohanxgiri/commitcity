@@ -22,6 +22,24 @@ type Props = {
 };
 
 /**
+ * Replaces only what differs from the previous frame. Most buildings are unchanged between two
+ * frames, and keeping their elements spares slow phones most of the layout and paint work.
+ */
+function patch(current: Element, next: Element): void {
+  const before = [...current.childNodes], after = [...next.childNodes];
+  after.forEach((node, i) => {
+    const old = before[i];
+    if (!old) current.append(node);
+    else if (old.isEqualNode(node)) return;
+    // Descend through the drawing group and the clipped rows of buildings, but not into buildings.
+    else if (old instanceof SVGGElement && node instanceof SVGGElement && old.cloneNode(false).isEqualNode(node.cloneNode(false))
+      && (node.hasAttribute("font-family") || node.hasAttribute("clip-path"))) patch(old, node);
+    else old.replaceWith(node);
+  });
+  before.slice(after.length).forEach((node) => node.remove());
+}
+
+/**
  * The engine's own drawing, inlined. Frames come from the same renderSvg() that makes the GIFs.
  *
  * The initial markup holds the wide and the narrow drawing, and CSS shows the one that fits. Later
@@ -56,9 +74,14 @@ export function Skyline({
     if (compact === undefined) return;
     const target = (compact ? narrow : wide).current!;
     const paint = (progress: number) => {
-      target.innerHTML = renderSvg(series, theme, scale, progress, {
+      const markup = renderSvg(series, theme, scale, progress, {
         showCounts: counts, showStats: stats, compact, idPrefix: id + (compact ? "n" : "w"),
       });
+      const template = document.createElement("template");
+      template.innerHTML = markup.trimEnd();
+      const current = target.firstElementChild, next = template.content.firstElementChild!;
+      const same = current?.getAttribute("viewBox") === next.getAttribute("viewBox");
+      if (current && same) patch(current, next); else target.replaceChildren(next);
     };
     const before = played.current;
     const requested = before !== undefined && before.replay !== replay;

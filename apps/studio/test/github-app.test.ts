@@ -48,6 +48,15 @@ test("tokens are minimal, shared, reused and renewed before they expire", async 
   assert.equal(await source.get(), "ghs_3");
 });
 
+test("minting survives one dropped connection or outage", async () => {
+  for (const failure of [() => { throw new TypeError("fetch failed"); }, () => new Response("", { status: 503 })]) {
+    let calls = 0;
+    const request = (async () => ++calls === 1 ? failure() : Response.json({ token: "ghs_ok", expires_at: "2027-01-01T01:00:00Z" })) as unknown as typeof fetch;
+    assert.equal(await installationTokens(credentials, request, () => Date.UTC(2027, 0, 1)).get(), "ghs_ok");
+    assert.equal(calls, 2);
+  }
+});
+
 test("a refused token reports the status and nothing else", async () => {
   const source = installationTokens(credentials, (async () => new Response("secret detail", { status: 401 })) as unknown as typeof fetch);
   await assert.rejects(source.get(), (e: Error) => /HTTP 401/.test(e.message) && !/secret/.test(e.message));

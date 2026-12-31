@@ -131,7 +131,14 @@ export class GifEncoder {
   add({ rgba, delay }: Frame): void {
     const { width: W, height: H } = this;
     const indexed = new Uint8Array(W * H);
-    for (let i = 0; i < indexed.length; i++) indexed[i] = rgba[i * 4 + 3]! < 128 ? TRANSPARENT : this.nearest(key(rgba, i * 4));
+    // Flat artwork is mostly runs of one color, so remembering the last one skips most lookups.
+    let lastKey = -1, lastIndex = 0;
+    for (let i = 0; i < indexed.length; i++) {
+      if (rgba[i * 4 + 3]! < 128) { indexed[i] = TRANSPARENT; continue; }
+      const k = key(rgba, i * 4);
+      if (k !== lastKey) { lastKey = k; lastIndex = this.nearest(k); }
+      indexed[i] = lastIndex;
+    }
 
     let x0 = 0, y0 = 0, x1 = W - 1, y1 = H - 1;
     const previous = this.canvas;

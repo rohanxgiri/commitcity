@@ -22,6 +22,8 @@ async function mockApi(page: Page, respond?: (url: URL) => { status: number; jso
   return calls;
 }
 const city = (page: Page) => page.locator(".skyline > div[aria-hidden] svg:visible");
+/** The finished city appears only once the page is interactive, which slower engines reach later. */
+const finished = (page: Page) => expect.poll(() => city(page).evaluate((e) => e.querySelectorAll("path").length)).toBeGreaterThan(30);
 const noOverflow = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
 
 test("landing page leads into the Studio", async ({ page }) => {
@@ -53,6 +55,7 @@ test("a shared link opens exactly that city, drawn by the engine", async ({ page
   await mockApi(page);
   await page.goto("/studio?username=octocat&theme=paper&from=2026-12-10&to=2026-12-25&scale=linear&stats=0");
   await expect(city(page)).toContainText("16 DAYS · LINEAR SCALE");
+  await finished(page);
   const days = dateSpan("2026-12-10", "2026-12-25").map((date) => ({ date, commits: Number(date.slice(8)) }));
   const expected = renderSvg({ username: "octocat", source: "github", note: "public repositories", days }, "paper", "linear", 1, { showStats: false });
   const paths = (svg: string) => [...svg.matchAll(/ d="([^"]+)"/g)].map((m) => m[1]);
@@ -83,6 +86,7 @@ test("controls update the city and the address, and a reload restores them", asy
 
 test("custom dates are validated and the last valid city stays", async ({ page }) => {
   await page.goto("/studio?from=2026-12-10&to=2026-12-25");
+  await finished(page);
   await expect(city(page)).toContainText("Dec 10 – Dec 25, 2026");
   await page.getByLabel("Start").fill("2026-12-28");
   await expect(page.getByText("The start date must be on or before the end date.")).toBeVisible();
@@ -95,6 +99,7 @@ test("custom dates are validated and the last valid city stays", async ({ page }
 
 test("days are readable by mouse and by keyboard", async ({ page }) => {
   await page.goto("/studio?from=2026-12-02&to=2026-12-31");
+  await finished(page);
   const slider = page.getByRole("slider", { name: "Explore the city day by day" });
   await slider.focus();
   await page.keyboard.press("Home");
@@ -160,6 +165,7 @@ test("without credentials live mode explains itself and the API refuses", async 
 
 test("invalid usernames and links are explained", async ({ page }) => {
   await page.goto("/studio?username=%3Cimg%20src=x%3E&theme=cat");
+  await finished(page);
   await expect(page.getByText("invalid GitHub username, so demo data is shown")).toBeVisible();
   await expect(page.getByText("unknown theme")).toBeVisible();
   await page.getByLabel("GitHub username").fill("no spaces allowed");
@@ -169,6 +175,7 @@ test("invalid usernames and links are explained", async ({ page }) => {
 
 test("SVG and GIF downloads match the engine", async ({ page }) => {
   await page.goto("/studio?from=2026-12-02&to=2026-12-31&theme=graphite&duration=1");
+  await finished(page);
   const save = async (name: string) => {
     const download = page.waitForEvent("download");
     await page.getByRole("button", { name }).click();
@@ -188,13 +195,15 @@ test("SVG and GIF downloads match the engine", async ({ page }) => {
 
 test("a GIF in progress can be cancelled", async ({ page }) => {
   await page.goto("/studio?days=90&duration=6");
+  await finished(page);
   await page.getByRole("button", { name: "Download GIF" }).click();
   await expect(page.getByRole("progressbar")).toBeVisible();
   await page.getByRole("button", { name: "Cancel GIF" }).click();
   await expect(page.getByRole("button", { name: "Download GIF" })).toBeVisible();
 });
 
-test("installation code follows the settings and copies exactly", async ({ page, context }) => {
+test("installation code follows the settings and copies exactly", async ({ page, context, browserName }) => {
+  test.skip(browserName !== "chromium", "only Chromium lets a test read the clipboard");
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await mockApi(page);
   await page.goto("/studio?username=octocat&days=60&duration=4");
@@ -252,7 +261,7 @@ for (const [name, width, height] of [["phone", 360, 740], ["tablet", 820, 1180],
   }
 }
 
-test("nothing shifts while loading, nothing is fetched from other sites, no console errors", async ({ page }) => {
+test("nothing shifts while loading, nothing is fetched from other sites, no console errors", async ({ page, browserName }) => {
   const outside: string[] = [], errors: string[] = [];
   page.on("request", (r) => { if (!/^(http:\/\/127\.0\.0\.1:3212|data:|blob:)/.test(r.url())) outside.push(r.url()); });
   page.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
@@ -262,6 +271,7 @@ test("nothing shifts while loading, nothing is fetched from other sites, no cons
     await page.goto(path);
     await expect(city(page)).toBeVisible();
     await page.waitForLoadState("networkidle");
+    if (browserName !== "chromium") continue; // the others cannot report layout shifts
     const shift = await page.evaluate(() => new Promise<number>((done) => {
       let total = 0;
       new PerformanceObserver((list) => { for (const e of list.getEntries()) total += (e as unknown as { value: number }).value; })

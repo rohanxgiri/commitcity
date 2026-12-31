@@ -22,7 +22,9 @@ Open <http://localhost:3000>. Without credentials Studio shows demo data, labell
 | `npm run build` then `npm start` | Production build, served locally |
 | `npm test` | Unit tests |
 | `npm run test:e2e` | Browser tests against the last build. Needs Google Chrome |
-| `npm run check` | Everything above that checks something |
+| `npm run check` | Types, unit tests, build and browser tests |
+
+To add Firefox and WebKit, Safari's engine, run `npx playwright install firefox webkit` once, then set `ALL_BROWSERS=1`.
 
 ## How it fits together
 
@@ -46,25 +48,33 @@ Ranges cover 1 to 90 days, both ends included, from 2008 up to today in UTC. Git
 
 GitHub's GraphQL API always needs a token, and the `GITHUB_TOKEN` from GitHub Actions does not exist on a web server. Studio uses a **GitHub App with no permissions beyond the mandatory read-only metadata**. Its tokens last one hour, are created on the server, and belong to no person's account.
 
-1. Open **GitHub → Settings → Developer settings → GitHub Apps → New GitHub App**.
-2. Choose a name and use the repository address as the homepage. Under **Webhook**, clear **Active**.
-3. Leave every permission at **No access**. GitHub adds read-only **Metadata** by itself. Allow installation on **Only on this account**, then create the App.
-4. Copy the **Client ID**.
-5. Under **Private keys**, generate a key. A `.pem` file downloads.
-6. Open **Install App** and install it on your account with **Only select repositories**, choosing one *public* repository. The App then has no route to a private one.
-7. The address of the page you land on ends in `/installations/NUMBER`. That number is the installation ID.
-8. Convert the key to one line. In Git Bash or Linux: `base64 -w0 your-key.pem`. On macOS: `base64 -i your-key.pem`.
-9. Copy `apps/studio/.env.example` to `apps/studio/.env.local` and fill in the three `GITHUB_APP_` values. Git ignores that file.
-10. Check it against real data, using your own username and somebody unrelated:
+1. Open <https://github.com/settings/apps/new>.
+2. **GitHub App name:** anything unique, up to 34 characters. **Homepage URL:** the repository address. Leave the callback, setup and user authorization fields as they are.
+3. **Webhook:** clear **Active**.
+4. **Permissions:** change nothing. GitHub adds read-only **Metadata** by itself.
+5. **Where can this GitHub App be installed?** Choose **Only on this account**, then **Create GitHub App**.
+6. Copy the **Client ID** from the App's page. It is not a secret. The client *secret* is not needed.
+7. In the App's sidebar open **Credentials → Key pairs** and choose **New key**. A `.pem` file downloads. This one is secret.
+8. In the sidebar open **Install App** and install it on your account with **Only select repositories**, choosing one *public* repository. The App then has no route to a private one.
+9. The address of the page you land on ends in `/installations/NUMBER`. That number is the installation ID.
+10. Let the setup script write `.env.local`, which Git ignores. It converts the key and prints no values:
 
     ```sh
     cd apps/studio
+    node scripts/setup-env.ts CLIENT_ID INSTALLATION_ID "path/to/downloaded-key.pem"
+    ```
+
+11. Check everything against real data, using your own username and people unrelated to you:
+
+    ```sh
     node --env-file=.env.local scripts/verify-github.ts YOUR_USERNAME ANOTHER_USERNAME
     ```
 
-Compare the totals with what you know to be true. **Do not skip this step.** GitHub's documentation does not say whether an App with only metadata access can see every user's public contributions. A total of zero for somebody active means it cannot.
+The check confirms that the App and its installation have read-only metadata and nothing else, that no private repository is reachable, and that daily counts agree with GitHub's public commit search, a separate API it calls without credentials.
 
-Afterwards store the `.pem` file somewhere safe or delete it. You can generate a new one at any time.
+**Do not skip step 11.** GitHub's documentation does not say whether an App with only metadata access can see every user's public contributions. A total of zero for somebody active means it cannot.
+
+Afterwards store the `.pem` file somewhere safe or delete it. You can create a new key at any time.
 
 ## Deploy to Vercel
 
@@ -75,12 +85,12 @@ Afterwards store the `.pem` file somewhere safe or delete it. You can generate a
 5. Add a rate limit rule. The free plan includes one: **Firewall → Configure → New Rule**, request path equals `/api/commits`, action **Rate Limit**, 30 requests per 60 seconds per IP address.
 6. Set `NEXT_PUBLIC_SITE_URL` to the final address and redeploy. This enables the "Explore my commit history" link in the installation steps.
 
-| Variable | Secret | Purpose |
+| Variable | Type in Vercel | Purpose |
 | --- | --- | --- |
-| `GITHUB_APP_ID` | no | Client ID of the App |
-| `GITHUB_APP_INSTALLATION_ID` | no | Installation number |
-| `GITHUB_APP_PRIVATE_KEY` | **yes** | Base64 private key. Mark it **Sensitive** |
-| `NEXT_PUBLIC_SITE_URL` | no | Public `https://` address. Visible to browsers |
+| `GITHUB_APP_ID` | Config | Client ID of the App |
+| `GITHUB_APP_INSTALLATION_ID` | Config | Installation number |
+| `GITHUB_APP_PRIVATE_KEY` | **Secret** | The value from `.env.local`. Vercel never shows a Secret again after saving |
+| `NEXT_PUBLIC_SITE_URL` | Config | Public `https://` address. Visible to browsers |
 
 Set the App variables for **Production** only. Preview deployments then use demo data and cannot spend the shared allowance.
 
@@ -88,9 +98,10 @@ Set the App variables for **Production** only. Preview deployments then use demo
 
 Studio needs no database, storage or paid service.
 
-- **GIFs cost the server nothing.** They are made in the visitor's browser. On a laptop a 30-day, 3-second GIF takes about 4 seconds, and the largest (90 days, 6 seconds) about 17. Phones are slower.
+- **GIFs cost the server nothing.** They are made in the visitor's browser. They use up to four helper workers. On a laptop a 30-day, 3-second GIF takes about 1.5 seconds, and the largest (90 days, 6 seconds) about 5. Phones are slower.
 - **A lookup** usually makes one GitHub request and never more than 12. It is abandoned after about 25 seconds. The function may run for 45.
-- **Caching:** Vercel's CDN keeps answers for 10 minutes when the range includes the last two days, otherwise 6 hours. Expired answers can be served once more while a fresh one loads.
+- **Caching:** Vercel's CDN keeps answers for 10 minutes when the range includes the last two days, otherwise 6 hours. Expired answers can be served once more while a fresh one loads, and for up to 6 hours while GitHub is failing. A new deployment starts with an empty cache.
+- **Free plan allowances** (checked December 2026): 1 million CDN requests, 1 million function calls, 4 CPU hours and 100 GB of transfer a month. A first visit makes about 25 requests, so CDN requests run out first, at roughly 40,000 first visits. Vercel then pauses the site instead of billing. The free plan is for non-commercial use.
 - **GitHub's allowance** is shared by all visitors and refills hourly. The verification script prints its size.
 
 ## Security
@@ -100,10 +111,11 @@ Studio needs no database, storage or paid service.
 - Private repositories are excluded before counting. No repository names are returned.
 - The API accepts exactly `username`, `from` and `to`, validates each, and refuses requests started by other websites.
 - Built-in limits are 20 new lookups per minute per visitor and 60 per server instance. Instances do not share counters, so the firewall rule above is what holds under real abuse.
+- When GitHub reports that its allowance is spent, new lookups stop for a minute. A revoked token is replaced once, automatically.
 - Failures return a code and never data. A skyline is drawn only when GitHub itemised every commit it reported.
 - Pages load nothing from other sites. The content security policy allows inline scripts, because Next.js needs them on pre-rendered pages. Usernames are restricted to letters, numbers, `-` and `_`, and escaped when drawn.
 
-If the private key leaks, delete it in the App's settings. Its tokens stop working within an hour.
+If the private key leaks, create a new key first, because GitHub does not let you delete the only one. Then update the variable and delete the old key. Tokens already issued stop working within an hour.
 
 ## After an Action release
 

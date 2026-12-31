@@ -109,10 +109,27 @@ test("GitHub failures become clear codes, never data", async () => {
   }
 });
 
-test("a rejected token is dropped so the next request gets a new one", async () => {
-  const { get, state } = setup(() => new Response("{}", { status: 401 }));
-  assert.deepEqual(await error(await get()), [502, "unavailable"]);
-  assert.equal(state.resets, 1);
+test("a rejected token is replaced once, unnoticed by the visitor", async () => {
+  let first = true;
+  const recovers = setup(() => { if (first) { first = false; return new Response("{}", { status: 401 }); } return github(); });
+  assert.equal((await recovers.get()).status, 200);
+  assert.deepEqual([recovers.state.resets, recovers.state.calls], [1, 2]);
+  const revoked = setup(() => new Response("{}", { status: 401 }));
+  assert.deepEqual(await error(await revoked.get()), [502, "unavailable"]);
+  assert.equal(revoked.state.calls, 2);
+});
+
+test("a spent GitHub allowance pauses new lookups, then recovers", async () => {
+  let limited = true;
+  const { get, state } = setup(() => limited ? new Response("{}", { status: 429, headers: { "retry-after": "600" } }) : github());
+  assert.deepEqual(await error(await get()), [503, "rate_limited"]);
+  const paused = await get(OK.replace("Octocat", "somebody"));
+  assert.ok(Number(paused.headers.get("retry-after")) > 0);
+  assert.deepEqual(await error(paused), [503, "rate_limited"]);
+  assert.equal(state.calls, 1);
+  limited = false;
+  state.now += 61_000;
+  assert.equal((await get()).status, 200);
 });
 
 test("without credentials the API says so and invents nothing", async () => {

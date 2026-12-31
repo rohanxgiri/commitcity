@@ -1,9 +1,9 @@
-import { initWasm, Resvg } from "@resvg/resvg-wasm";
 import type { Series } from "../../../src/data.ts";
-import { encodeAnimation, rasterizeWith } from "../../../src/frames.ts";
+import { encodeAnimation, type Pixels } from "../../../src/frames.ts";
 import type { Scale } from "../../../src/layout.ts";
 import type { RenderOptions } from "../../../src/render.ts";
 import { themes, type ThemeName } from "../../../src/themes.ts";
+import type { RasterReply, RasterRequest } from "./raster-worker.ts";
 
 export type GifJob = { series: Series; theme: ThemeName; scale: Scale; seconds: number; options: RenderOptions };
 export type GifMessage = { progress: number } | { gif: Uint8Array<ArrayBuffer> } | { error: string };
@@ -28,17 +28,41 @@ async function download(url: URL): Promise<Uint8Array> {
 const post = (message: GifMessage, transfer: Transferable[] = []) =>
   (self as unknown as Worker).postMessage(message, transfer);
 
+/** Spreads frames over several workers. Each frame is about 5 MB, so the number stays small. */
+function rasterPool(size: number, setup: { wasm: ArrayBuffer; fonts: Uint8Array[]; family: string }) {
+  const waiting = new Map<number, PromiseWithResolvers<Pixels>>();
+  const workers = Array.from({ length: size }, () => {
+    const worker = new Worker(new URL("./raster-worker.ts", import.meta.url), { type: "module" });
+    worker.onmessage = ({ data }: MessageEvent<RasterReply>) => {
+      const frame = waiting.get(data.id)!;
+      waiting.delete(data.id);
+      if ("error" in data) frame.reject(new Error(data.error)); else frame.resolve(data);
+    };
+    worker.onerror = () => { for (const frame of waiting.values()) frame.reject(new Error("A frame could not be drawn.")); };
+    worker.postMessage({ setup } satisfies RasterRequest);
+    return worker;
+  });
+  let next = 0;
+  return (svg: string) => {
+    const id = next++, frame = Promise.withResolvers<Pixels>();
+    waiting.set(id, frame);
+    workers[id % size]!.postMessage({ id, svg } satisfies RasterRequest);
+    return frame.promise;
+  };
+}
+
 self.onmessage = async ({ data }: MessageEvent<GifJob>) => {
   try {
     const { family, files } = themes[data.theme];
-    const [fonts] = await Promise.all([
-      Promise.all(files.map((file) => download(FONTS[file]!))),
-      download(WASM).then((bytes) => initWasm(bytes)),
-    ]);
+    const [wasm, ...fonts] = await Promise.all([download(WASM), ...files.map((file) => download(FONTS[file]!))]);
+    // One core is left for the page and one encodes.
+    const size = Math.min(4, Math.max(1, (navigator.hardwareConcurrency || 2) - 2));
     const gif = await encodeAnimation(
       data.series, data.theme, data.scale, data.seconds, data.options,
-      (svg) => rasterizeWith(Resvg, svg, fonts, family), (progress) => post({ progress }),
+      rasterPool(size, { wasm: wasm!.buffer as ArrayBuffer, fonts, family }),
+      { onProgress: (progress) => post({ progress }), lookahead: size * 2 },
     ) as Uint8Array<ArrayBuffer>;
+    // The page terminates this worker, and its helpers with it, once the result arrives.
     post({ gif }, [gif.buffer]);
   } catch (error) {
     post({ error: error instanceof Error ? error.message : "The animation could not be created." });
