@@ -15,6 +15,8 @@ A GitHub Actions workflow redraws the city every day. There is no server, no acc
 
 ## Quick start
 
+> **Release candidate:** `v1` is not out yet. Until then, replace `@v1` with `@v1.0.0-rc.1` in the examples.
+
 You need a [profile repository](https://docs.github.com/en/account-and-profile/how-tos/profile-customization/managing-your-profile-readme): a public repository with the same name as your username.
 
 **1. Add the workflow.** Create `.github/workflows/commitcity.yml` in that repository:
