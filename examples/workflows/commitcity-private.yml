@@ -1,0 +1,19 @@
+# Counts private repositories too. Every daily total becomes visible to anyone who sees the image.
+# Create the COMMITCITY_TOKEN secret first; see docs/AUTHENTICATION.md.
+name: CommitCity
+
+on:
+  schedule:
+    - cron: '17 2 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  generate:
+    uses: rohanxgiri/commitcity/.github/workflows/generate.yml@v1
+    with:
+      include-private: true
+    secrets:
+      token: ${{ secrets.COMMITCITY_TOKEN }}

@@ -1,0 +1,25 @@
+# Uses the action directly, for when you want your own steps in the same job.
+name: CommitCity
+
+on:
+  schedule:
+    - cron: '17 2 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: commitcity
+  cancel-in-progress: false
+
+jobs:
+  generate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: rohanxgiri/commitcity@v1
+        with:
+          theme: terminal
+          commit: true

@@ -1,0 +1,112 @@
+name: CommitCity Skyline
+description: Turn your daily GitHub commits into an animated city skyline for your profile README.
+author: rohanxgiri
+branding:
+  icon: bar-chart-2
+  color: orange
+
+inputs:
+  username:
+    description: GitHub username to draw. Defaults to the repository owner.
+    default: ''
+  theme:
+    description: auto (graphite for dark mode, paper for light mode), graphite, terminal, paper, or all.
+    default: auto
+  days:
+    description: Rolling window in days, from 1 to 90. 14, 30, 60 and 90 are the designed views.
+    default: '30'
+  scale:
+    description: sqrt or linear.
+    default: sqrt
+  animation:
+    description: Also generate a play-once animated GIF.
+    default: 'true'
+  duration:
+    description: Construction time in seconds, from 1 to 6.
+    default: '3'
+  format:
+    description: auto (SVG, plus GIF when animation is true), svg, gif, or both.
+    default: auto
+  output-dir:
+    description: Folder inside the repository for generated images.
+    default: assets
+  show-counts:
+    description: Show the commit count under every building.
+    default: 'true'
+  show-stats:
+    description: Show totals below the chart.
+    default: 'true'
+  exclude-repos:
+    description: Repositories to leave out, as owner/name, separated by commas, spaces or new lines.
+    default: ''
+  include-private:
+    description: Count private repositories the token can read. This makes those daily counts public.
+    default: 'false'
+  token:
+    description: Token used to read contributions. The built-in token covers public repositories.
+    default: ${{ github.token }}
+  commit:
+    description: Commit and push the images. Needs contents write permission and a checked-out branch.
+    default: 'false'
+  publish-branch:
+    description: Commit the images to this branch instead of the checked-out one. Created when missing.
+    default: ''
+  replace-history:
+    description: Keep only the latest images on publish-branch by force-pushing it. Never affects other branches.
+    default: 'false'
+  demo:
+    description: Use synthetic data, labelled as demo data in the image. Makes no API request.
+    default: 'false'
+
+outputs:
+  files:
+    description: JSON array of generated image paths.
+    value: ${{ steps.generate.outputs.files }}
+  output-dir:
+    description: Folder containing the images.
+    value: ${{ steps.generate.outputs.output-dir }}
+  committed:
+    description: Whether a commit was pushed.
+    value: ${{ steps.generate.outputs.committed }}
+  total-commits:
+    description: Commits shown in the image.
+    value: ${{ steps.generate.outputs.total-commits }}
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      with:
+        node-version: '24'
+        package-manager-cache: false
+
+    # Versions and checksums come from package-lock.json; install scripts never run.
+    - name: Install CommitCity
+      shell: bash
+      working-directory: ${{ github.action_path }}
+      run: npm ci --omit=dev --ignore-scripts --no-audit --no-fund
+
+    # Inputs are passed as environment variables, never interpolated into the script.
+    - name: Generate skyline
+      id: generate
+      shell: bash
+      run: node "$CC_ACTION_PATH/src/action.ts"
+      env:
+        CC_ACTION_PATH: ${{ github.action_path }}
+        CC_USERNAME: ${{ inputs.username }}
+        CC_THEME: ${{ inputs.theme }}
+        CC_DAYS: ${{ inputs.days }}
+        CC_SCALE: ${{ inputs.scale }}
+        CC_ANIMATION: ${{ inputs.animation }}
+        CC_DURATION: ${{ inputs.duration }}
+        CC_FORMAT: ${{ inputs.format }}
+        CC_OUTPUT_DIR: ${{ inputs.output-dir }}
+        CC_SHOW_COUNTS: ${{ inputs.show-counts }}
+        CC_SHOW_STATS: ${{ inputs.show-stats }}
+        CC_EXCLUDE_REPOS: ${{ inputs.exclude-repos }}
+        CC_INCLUDE_PRIVATE: ${{ inputs.include-private }}
+        CC_TOKEN: ${{ inputs.token }}
+        CC_COMMIT: ${{ inputs.commit }}
+        CC_PUBLISH_BRANCH: ${{ inputs.publish-branch }}
+        CC_REPLACE_HISTORY: ${{ inputs.replace-history }}
+        CC_DEMO: ${{ inputs.demo }}

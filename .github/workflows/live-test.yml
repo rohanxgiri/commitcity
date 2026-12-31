@@ -1,0 +1,39 @@
+# Manual check that the built-in token sees public commits in several repositories.
+# It uses no personal token and writes nothing. See docs/LIVE_TEST.md.
+name: Live test
+
+on:
+  workflow_dispatch:
+    inputs:
+      username:
+        description: GitHub username. Defaults to the repository owner.
+        type: string
+      days:
+        description: Days to check, from 1 to 90.
+        type: string
+        default: '30'
+      expected-repos:
+        description: Public repositories with your commits in this period, as owner/name, separated by commas.
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - run: node scripts/live-check.ts --username "$LOGIN" --days "$DAYS" --expect "$EXPECTED"
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          LOGIN: ${{ inputs.username || github.repository_owner }}
+          DAYS: ${{ inputs.days }}
+          EXPECTED: ${{ inputs.expected-repos }}

@@ -1,0 +1,79 @@
+# Reusable workflow. Call it from your profile repository; see README.md.
+name: Generate CommitCity
+
+on:
+  workflow_call:
+    inputs:
+      username: { type: string, default: '', description: GitHub username. Defaults to the repository owner. }
+      theme: { type: string, default: auto, description: 'auto, graphite, terminal, paper or all.' }
+      days: { type: number, default: 30, description: Rolling window from 1 to 90 days. }
+      scale: { type: string, default: sqrt, description: sqrt or linear. }
+      animation: { type: boolean, default: true, description: Also generate a play-once GIF. }
+      duration: { type: number, default: 3, description: Construction time in seconds from 1 to 6. }
+      format: { type: string, default: auto, description: 'auto, svg, gif or both.' }
+      output-dir: { type: string, default: assets, description: Folder for generated images. }
+      show-counts: { type: boolean, default: true, description: Show commit counts. }
+      show-stats: { type: boolean, default: true, description: Show totals. }
+      exclude-repos: { type: string, default: '', description: Repositories to leave out as owner/name. }
+      include-private: { type: boolean, default: false, description: Count private repositories and make those counts public. }
+      publish-branch: { type: string, default: '', description: Commit images to this branch instead of the current one. }
+      replace-history: { type: boolean, default: false, description: Keep only the latest images on publish-branch by force-pushing it. }
+      demo: { type: boolean, default: false, description: Use labelled synthetic data. }
+    secrets:
+      token:
+        required: false
+        description: Optional personal token. Only needed for private repositories.
+    outputs:
+      committed:
+        description: Whether a commit was pushed.
+        value: ${{ jobs.generate.outputs.committed }}
+
+permissions:
+  contents: write
+
+jobs:
+  generate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # Refreshes never overlap, and a running one is never cancelled mid-push. If several are
+    # waiting, GitHub keeps only the newest.
+    concurrency:
+      group: commitcity-generate-${{ github.repository }}-${{ github.ref }}
+      cancel-in-progress: false
+    outputs:
+      committed: ${{ steps.city.outputs.committed }}
+    steps:
+      - name: Check out your repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # job.workflow_* describes this file's own repository and commit, not the caller's,
+      # so the tool version always matches the workflow version you pinned.
+      - name: Check out CommitCity
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .commitcity-action
+          persist-credentials: false
+
+      - name: Build the city
+        id: city
+        uses: ./.commitcity-action
+        with:
+          username: ${{ inputs.username }}
+          theme: ${{ inputs.theme }}
+          days: ${{ inputs.days }}
+          scale: ${{ inputs.scale }}
+          animation: ${{ inputs.animation }}
+          duration: ${{ inputs.duration }}
+          format: ${{ inputs.format }}
+          output-dir: ${{ inputs.output-dir }}
+          show-counts: ${{ inputs.show-counts }}
+          show-stats: ${{ inputs.show-stats }}
+          exclude-repos: ${{ inputs.exclude-repos }}
+          include-private: ${{ inputs.include-private }}
+          publish-branch: ${{ inputs.publish-branch }}
+          replace-history: ${{ inputs.replace-history }}
+          demo: ${{ inputs.demo }}
+          token: ${{ secrets.token || github.token }}
+          commit: 'true'

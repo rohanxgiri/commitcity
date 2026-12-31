@@ -1,0 +1,6 @@
+# actionlint 1.7.12 predates these properties. They are documented by GitHub:
+# https://docs.github.com/en/actions/reference/workflows-and-actions/contexts#job-context
+paths:
+  .github/workflows/generate.yml:
+    ignore:
+      - 'property "workflow_(repository|sha)" is not defined in object type'

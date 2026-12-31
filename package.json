@@ -1,0 +1,29 @@
+{
+  "name": "commitcity",
+  "version": "1.0.0-rc.1",
+  "private": true,
+  "description": "Turn daily GitHub commit counts into an animated architectural skyline for your profile README.",
+  "license": "MIT",
+  "author": "rohanxgiri (https://github.com/rohanxgiri)",
+  "homepage": "https://github.com/rohanxgiri/commitcity#readme",
+  "repository": { "type": "git", "url": "git+https://github.com/rohanxgiri/commitcity.git" },
+  "bugs": "https://github.com/rohanxgiri/commitcity/issues",
+  "type": "module",
+  "engines": { "node": ">=24.0.0" },
+  "scripts": {
+    "start": "node src/cli.ts",
+    "demo": "node src/cli.ts --demo --theme all --days 30",
+    "demo:gif": "node src/cli.ts --demo --theme all --days 30 --format both",
+    "examples": "node src/cli.ts --demo --theme all --days 30 --end 2026-12-31 --format both --out examples",
+    "test": "node --test \"test/*.test.ts\"",
+    "typecheck": "tsc --noEmit",
+    "check": "npm run typecheck && npm test"
+  },
+  "dependencies": {
+    "@resvg/resvg-wasm": "2.6.2"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.5",
+    "typescript": "7.1.2"
+  }
+}

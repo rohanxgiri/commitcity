@@ -1,0 +1,18 @@
+# Save as .github/workflows/commitcity.yml in your profile repository (USERNAME/USERNAME).
+name: CommitCity
+
+on:
+  schedule:
+    - cron: '17 2 * * *' # daily; GitHub may start it late
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  generate:
+    uses: rohanxgiri/commitcity/.github/workflows/generate.yml@v1
+    with:
+      theme: auto
+      days: 30
+      animation: true
