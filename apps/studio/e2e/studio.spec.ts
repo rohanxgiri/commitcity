@@ -300,11 +300,15 @@ test("today's count is refreshed quietly, and a failure keeps the last answer", 
   await page.clock.runFor(300_000);
   expect(calls.length).toBe(1);
   extra = 5;
-  await page.clock.runFor(400_000);
+  // Small steps: one long jump would also pass the request's own 40-second limit and cancel it.
+  const later = (count: number) => expect(async () => {
+    await page.clock.runFor(15_000);
+    expect(calls.length).toBe(count);
+  }).toPass({ intervals: [20], timeout: 20_000 });
+  await later(2);
   await expect(total).toContainText("21");
   broken = true;
-  await page.clock.runFor(700_000);
-  await expect.poll(() => calls.length).toBe(3);
+  await later(3);
   await expect(total).toContainText("21");
   await expect(page.getByRole("alert").filter({ hasText: "GitHub" })).toHaveCount(0);
   await context.close();
