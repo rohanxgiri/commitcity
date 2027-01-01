@@ -74,6 +74,8 @@
   /* Both drawings are in the page before scripts run, so the right one reserves its space at once. */
   .skyline { container-type: inline-size; }
   .skyline svg { display: block; width: 100%; height: auto; }
+  .skyline .wide, .skyline .narrow { position: relative; overflow: clip; }
+  .skyline [data-leaving] { position: absolute; inset: 0; pointer-events: none; }
   .skyline .narrow { display: none; }
   @container (max-width: 619px) {
     .skyline .wide { display: none; }

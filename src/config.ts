@@ -1,10 +1,10 @@
-import { MAX_DAYS } from "./data.ts";
+import { checkTimeZone, MAX_DAYS } from "./data.ts";
 import type { Scale } from "./layout.ts";
 import { themes, type ThemeName } from "./themes.ts";
 
 /** Untrusted option values, as strings, from the command line or from action inputs. */
 export type RawConfig = Partial<Record<
-  | "username" | "theme" | "days" | "scale" | "animation" | "duration" | "format"
+  | "username" | "theme" | "days" | "timezone" | "scale" | "animation" | "duration" | "loop" | "hold" | "format"
   | "output-dir" | "show-counts" | "show-stats" | "exclude-repos" | "include-private"
   | "publish-branch" | "replace-history",
   string
@@ -14,10 +14,15 @@ export type Config = {
   username: string;
   themes: ThemeName[];
   days: number;
+  /** Decides which date counts as today. */
+  timezone: string;
   scale: Scale;
   svg: boolean;
   gif: boolean;
   duration: number;
+  loop: boolean;
+  /** Seconds the finished city stays before the animation starts again. */
+  hold: number;
   outputDir: string;
   showCounts: boolean;
   showStats: boolean;
@@ -88,10 +93,13 @@ export function parseConfig(input: RawConfig): Config {
     username,
     themes: theme === "all" ? themeNames : theme === "auto" ? AUTO_THEMES : [theme],
     days: number("days", raw.days, 30, 1, MAX_DAYS, true),
+    timezone: checkTimeZone(raw.timezone ?? "UTC"),
     scale: choice("scale", raw.scale ?? "sqrt", ["sqrt", "linear"] as const),
     svg: format !== "gif",
     gif: format === "gif" || format === "both" || (format === "auto" && animation),
     duration: number("duration", raw.duration, 3, 1, 6, false),
+    loop: bool("loop", raw.loop, true),
+    hold: number("hold", raw.hold, 12, 1, 60, false),
     outputDir: raw["output-dir"] ?? "assets",
     showCounts: bool("show-counts", raw["show-counts"], true),
     showStats: bool("show-stats", raw["show-stats"], true),

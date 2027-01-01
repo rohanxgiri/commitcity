@@ -1,10 +1,10 @@
 "use client";
 
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { metrics, type Series } from "../../../src/data.ts";
 import { layout } from "../../../src/layout.ts";
 import { MESSAGES, type ApiErrorCode } from "../lib/errors.ts";
-import { formatDate, resolveRange } from "../lib/range.ts";
+import { formatDate, horizon, resolveRange } from "../lib/range.ts";
 import { longestStreak, plural } from "../lib/series.ts";
 import { isUsername, toQuery, type StudioConfig } from "../lib/studio-config.ts";
 import { Check, Segments } from "./controls.tsx";
@@ -14,19 +14,32 @@ import { Install } from "./install.tsx";
 import { RangePicker } from "./range-picker.tsx";
 import { Skyline } from "./skyline.tsx";
 import { useCommits } from "./use-commits.ts";
+import { useToday } from "./use-today.ts";
 
-type Props = { initial: StudioConfig; issues: string[]; today: string; live: boolean; siteUrl: string | null };
+type Props = { initial: StudioConfig; issues: string[]; serverToday: string; live: boolean; siteUrl: string | null };
 
-export function Studio({ initial, issues, today, live, siteUrl }: Props) {
+export function Studio({ initial, issues, serverToday, live, siteUrl }: Props) {
   const [config, setConfig] = useState(initial);
   const [notes, setNotes] = useState(issues);
   const [replay, setReplay] = useState(0);
+  const [paused, setPaused] = useState(false);
+  const [finished, setFinished] = useState(false);
+  const [speed, setSpeed] = useState<Speed>(1);
+  const today = useToday(serverToday);
   const [attempt, setAttempt] = useState(0);
   const set = (change: Partial<StudioConfig>) => { setNotes([]); setConfig((c) => ({ ...c, ...change })); };
 
-  const dates = useMemo(() => resolveRange(config.range, today), [config.range, today]);
-  const state = useCommits(config.username, dates, live, attempt);
+  const dates = useMemo(() => resolveRange(config.range, horizon(config.range, today)), [config.range, today]);
+  const state = useCommits(config.username, dates, live, attempt, config.range.kind === "days");
   const series = state.status === "ready" ? state.series : state.status === "loading" ? state.previous : undefined;
+
+  const city = useRef<HTMLDivElement>(null);
+  // Construction only runs on screen, so asking for it from further down brings the city back.
+  const show = () => city.current?.scrollIntoView({
+    block: "nearest", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",
+  });
+  const again = () => { show(); setPaused(false); setReplay((n) => n + 1); };
+  const toggle = () => { if (finished) again(); else { if (paused) show(); setPaused(!paused); } };
 
   // The address always reproduces what is on screen, so it can be shared or reloaded.
   useEffect(() => {
@@ -57,7 +70,6 @@ export function Studio({ initial, issues, today, live, siteUrl }: Props) {
                 : series ? <><a className="link text-ink" href={`https://github.com/${series.username}`}>@{series.username}</a>, public repositories</> : ""}
             </p>
             <div className="flex gap-3">
-              <button type="button" className="btn !min-h-10 text-sm" disabled={state.status !== "ready"} onClick={() => setReplay((n) => n + 1)}>Replay</button>
               <CopyButton text={() => window.location.href} label="Copy link" className="!min-h-10 text-sm" />
             </div>
           </div>
@@ -65,8 +77,9 @@ export function Studio({ initial, issues, today, live, siteUrl }: Props) {
           {notes.map((note) => <p key={note} role="alert" className="mb-3 border-l-2 border-amber pl-3 text-[.95rem]">{note}</p>)}
 
           {series ? (
-            <div aria-busy={state.status === "loading"} className={state.status === "loading" ? "opacity-45" : ""}>
-              <Skyline series={series} theme={config.theme} scale={config.scale} counts={config.counts} stats={config.stats} animate={config.animate} seconds={config.duration} replay={replay} />
+            <div ref={city} aria-busy={state.status === "loading"} className={`transition-opacity duration-200 motion-reduce:transition-none ${state.status === "loading" ? "opacity-45" : ""}`}>
+              <Skyline series={series} theme={config.theme} scale={config.scale} counts={config.counts} stats={config.stats} animate={config.animate} seconds={config.duration} replay={replay} paused={paused} speed={speed} onFinished={setFinished} />
+              <Player playing={!finished && !paused} onToggle={toggle} onReplay={again} speed={speed} onSpeed={setSpeed} />
               {metrics(series.days).total === 0 && (
                 <p className="mt-3 text-[.95rem] text-soft">No public commits in this period. Try another month, or check that the commits are in public repositories.</p>
               )}
@@ -107,6 +120,21 @@ export function Studio({ initial, issues, today, live, siteUrl }: Props) {
       </section>
 
       <div className="min-w-0 lg:col-start-2"><Install config={config} siteUrl={siteUrl} /></div>
+    </div>
+  );
+}
+
+const SPEEDS = [{ value: 0.5, label: "0.5×" }, { value: 1, label: "1×" }, { value: 2, label: "2×" }] as const;
+type Speed = (typeof SPEEDS)[number]["value"];
+
+function Player({ playing, onToggle, onReplay, speed, onSpeed }: {
+  playing: boolean; onToggle: () => void; onReplay: () => void; speed: Speed; onSpeed: (speed: Speed) => void;
+}) {
+  return (
+    <div role="group" aria-label="Construction playback" className="mt-3 flex flex-wrap items-center gap-3">
+      <button type="button" className="btn !min-h-10 w-20 text-sm" onClick={onToggle}>{playing ? "Pause" : "Play"}</button>
+      <button type="button" className="btn !min-h-10 text-sm" onClick={onReplay}>Replay</button>
+      <div className="w-44"><Segments legend="Playback speed" hideLegend value={speed} options={SPEEDS} onChange={onSpeed} /></div>
     </div>
   );
 }
@@ -193,7 +221,7 @@ function Statistics({ series }: { series: Series }) {
             </tbody>
           </table>
         </div>
-        <p className="mt-2 max-w-[60ch] text-sm text-soft">Counts are the commits GitHub credits to this person, co-authored ones included. GitHub dates a commit by its author’s own calendar day. Ranges end no later than today in UTC.</p>
+        <p className="mt-2 max-w-[60ch] text-sm text-soft">Counts are the commits GitHub credits to this person, co-authored ones included. GitHub dates a commit by its author’s own calendar day. Recent ranges end on today’s date where you are.</p>
       </details>
     </section>
   );

@@ -21,7 +21,7 @@ async function mockApi(page: Page, respond?: (url: URL) => { status: number; jso
   });
   return calls;
 }
-const city = (page: Page) => page.locator(".skyline > div[aria-hidden] svg:visible");
+const city = (page: Page) => page.locator(".skyline > div[aria-hidden] > svg:not([data-leaving]):visible");
 /** The finished city appears only once the page is interactive, which slower engines reach later. */
 const finished = (page: Page) => expect.poll(() => city(page).evaluate((e) => e.querySelectorAll("path").length)).toBeGreaterThan(30);
 const noOverflow = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
@@ -222,18 +222,105 @@ test("installation code follows the settings and copies exactly", async ({ page,
   await expect(page.getByText("Link to your full history")).toHaveCount(0);
 });
 
+const DEMO = "http://127.0.0.1:3212/studio?from=2026-12-02&to=2026-12-31";
+/** How much of the city is drawn. */
+const size = (page: Page) => city(page).evaluate((e) => e.innerHTML.length);
+
+test("construction waits until the city is on screen", async ({ browser }) => {
+  const page = await browser.newPage({ reducedMotion: "no-preference", viewport: { width: 390, height: 300 } });
+  await page.goto(DEMO + "&duration=1");
+  await expect(page.getByRole("button", { name: "Pause" })).toBeAttached();
+  await page.waitForTimeout(1500); // longer than the whole animation
+  const empty = await size(page);
+  await city(page).scrollIntoViewIfNeeded();
+  await expect.poll(() => size(page)).toBeGreaterThan(empty * 2);
+  await expect(page.getByRole("button", { name: "Play", exact: true })).toBeVisible(); // finished
+  await page.close();
+});
+
+test("playback pauses, resumes, changes speed and replays", async ({ browser }) => {
+  const page = await browser.newPage({ reducedMotion: "no-preference" });
+  await page.goto(DEMO + "&duration=6");
+  const pause = page.getByRole("button", { name: "Pause" }), play = page.getByRole("button", { name: "Play", exact: true });
+  await expect.poll(() => size(page)).toBeGreaterThan(12_000);
+  await pause.click();
+  const held = await size(page);
+  await page.waitForTimeout(400);
+  expect(await size(page)).toBe(held);
+  // A theme change in the middle keeps the place instead of jumping to the end.
+  await page.getByRole("group", { name: "Theme", exact: true }).getByText("Paper").click();
+  await expect(city(page).locator("title")).toContainText("Paper");
+  await expect(page.locator("[data-leaving]")).toHaveCount(0); // the fade ends and cleans up
+  const partial = await city(page).evaluate((e) => e.querySelectorAll("g[transform]").length);
+  expect(partial).toBeGreaterThan(0);
+
+  const time = async (speed: string) => {
+    await page.getByRole("group", { name: "Playback speed" }).getByText(speed, { exact: true }).click();
+    const start = Date.now();
+    await page.getByRole("button", { name: "Replay" }).click();
+    await expect(pause).toBeVisible();
+    await expect(play).toBeVisible({ timeout: 15_000 });
+    return Date.now() - start;
+  };
+  await page.getByRole("slider", { name: /Duration/ }).fill("2");
+  const fast = await time("2×"), normal = await time("1×");
+  expect(fast).toBeGreaterThan(900);
+  expect(normal).toBeGreaterThan(1900);
+  await play.click(); // after the end, Play starts over
+  await expect(pause).toBeVisible();
+  await page.close();
+});
+
+test("a rolling view moves on at the visitor's own midnight", async ({ browser }) => {
+  // 23:59 on January 1 in Kolkata, where it is still January 1, 18:29, in UTC.
+  const context = await browser.newContext({ reducedMotion: "reduce", timezoneId: "Asia/Kolkata" });
+  const page = await context.newPage();
+  await page.clock.install({ time: new Date("2027-01-01T18:29:00Z") });
+  const calls = await mockApi(page);
+  await page.goto("http://127.0.0.1:3212/studio?username=octocat&days=14");
+  await expect(city(page)).toContainText("Dec 19, 2026 – Jan 1, 2027");
+  await page.clock.runFor(90_000);
+  await expect(city(page)).toContainText("Dec 20, 2026 – Jan 2, 2027");
+  expect(calls.at(-1)!.search).toBe("?username=octocat&from=2026-12-20&to=2027-01-02");
+  await expect(page.getByRole("region", { name: ".github/workflows/commitcity.yml" })).toContainText("timezone: Asia/Kolkata");
+  await context.close();
+});
+
+test("today's count is refreshed quietly, and a failure keeps the last answer", async ({ browser }) => {
+  const context = await browser.newContext({ reducedMotion: "reduce" });
+  const page = await context.newPage();
+  await page.clock.install({ time: new Date("2027-01-01T12:00:00Z") });
+  let extra = 0, broken = false;
+  const calls = await mockApi(page, (url) => broken ? { status: 502, json: { error: "unavailable" } } : {
+    status: 200, json: { username: "octocat", note: "public repositories", days: dateSpan(url.searchParams.get("from")!, url.searchParams.get("to")!).map((date) => ({ date, commits: date === "2027-01-01" ? 3 + extra : 1 })) },
+  });
+  await page.goto("http://127.0.0.1:3212/studio?username=octocat&days=14");
+  const total = page.getByRole("region", { name: "Commit statistics" });
+  await expect(total).toContainText("16");
+  await page.clock.runFor(300_000);
+  expect(calls.length).toBe(1);
+  extra = 5;
+  await page.clock.runFor(400_000);
+  await expect(total).toContainText("21");
+  broken = true;
+  await page.clock.runFor(700_000);
+  await expect.poll(() => calls.length).toBe(3);
+  await expect(total).toContainText("21");
+  await expect(page.getByRole("alert").filter({ hasText: "GitHub" })).toHaveCount(0);
+  await context.close();
+});
+
 test("construction animates, replays, and stays still for reduced motion", async ({ browser }) => {
   const page = await browser.newPage({ reducedMotion: "no-preference" });
-  const size = () => city(page).evaluate((e) => e.innerHTML.length);
   // The finished city's size, measured without animation.
   await page.goto("http://127.0.0.1:3212/studio?from=2026-12-02&to=2026-12-31&animate=0");
   await page.waitForLoadState("networkidle");
-  const full = await size();
+  const full = await size(page);
   await page.goto("http://127.0.0.1:3212/studio?from=2026-12-02&to=2026-12-31&duration=1");
-  await expect.poll(size).toBe(full);
+  await expect.poll(() => size(page)).toBe(full);
   await page.getByRole("button", { name: "Replay" }).click();
-  expect(await size()).toBeLessThan(full);
-  await expect.poll(size).toBe(full);
+  expect(await size(page)).toBeLessThan(full);
+  await expect.poll(() => size(page)).toBe(full);
   await page.close();
 
   const still = await browser.newPage({ reducedMotion: "reduce" });

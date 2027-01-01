@@ -3,7 +3,7 @@ import { fetchGitHub, GitHubError } from "../../../src/github.ts";
 import { STATUS, type ApiErrorCode } from "./errors.ts";
 import type { TokenSource } from "./github-app.ts";
 import { clientKey, RateLimiter, TtlCache } from "./limits.ts";
-import { resolveRange } from "./range.ts";
+import { latestAnywhere, resolveRange } from "./range.ts";
 import { isUsername } from "./studio-config.ts";
 
 export type CommitsResponse = { username: string; note: string; days: Day[] };
@@ -93,7 +93,7 @@ export function createCommitsHandler(options: HandlerOptions) {
     if (!isUsername(username)) return invalid();
     const today = new Date(now()).toISOString().slice(0, 10);
     let dates: string[];
-    try { dates = resolveRange({ kind: "custom", from, to }, today); } catch { return invalid(); }
+    try { dates = resolveRange({ kind: "custom", from, to }, latestAnywhere(now())); } catch { return invalid(); }
 
     if (!tokens) return reply({ error: "not_configured" }, 0);
 

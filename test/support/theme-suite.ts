@@ -33,12 +33,15 @@ export function themeSuite(theme: ThemeName): void {
     }
   });
 
-  test(`${theme} animation plays once, lasts as configured and ends on the static image`, async () => {
+  test(`${theme} animation lasts as configured, starts and ends on the static image`, async () => {
     const demo = demoSeries(dateRange("2026-12-31", 14));
-    const gif = await renderGif(demo, theme, "sqrt", 1);
+    const timing = { seconds: 1, hold: 2 };
+    const gif = await renderGif(demo, theme, "sqrt", timing);
     const out = decode(gif), still = await rasterize(renderSvg(demo, theme), theme);
-    assert.equal(out.loops, false);
-    assert.equal(out.delays.reduce((a, b) => a + b, 0), 100 + 300);
+    assert.equal(out.loops, true);
+    assert.equal(out.delays[0], 5, "a one-frame poster comes first");
+    assert.equal(out.delays.reduce((a, b) => a + b, 0), 5 + 100 + 200);
+    assert.deepEqual(out.first, out.canvas, "the first frame is the finished city");
     assert.deepEqual([out.width, out.height], [still.width, still.height]);
     let far = 0;
     for (let i = 0; i < still.rgba.length; i += 4) {
@@ -46,7 +49,7 @@ export function themeSuite(theme: ThemeName): void {
       if ([0, 1, 2].some((c) => Math.abs(out.canvas[i + c]! - still.rgba[i + c]!) > 40)) far++;
     }
     assert.ok(far / (still.rgba.length / 4) < 0.0005, `${far} pixels differ from the static image`);
-    assert.deepEqual(await renderGif(demo, theme, "sqrt", 1), gif, "deterministic");
+    assert.deepEqual(await renderGif(demo, theme, "sqrt", timing), gif, "deterministic");
     assert.ok(gif.length < 400_000);
   });
 }

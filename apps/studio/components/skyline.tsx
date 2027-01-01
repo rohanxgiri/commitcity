@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
+import { useEffect, useEffectEvent, useId, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import type { Series } from "../../../src/data.ts";
 import { layout, type Scale } from "../../../src/layout.ts";
 import { renderSvg } from "../../../src/render.ts";
@@ -19,7 +19,13 @@ type Props = {
   seconds?: number;
   /** Raise to replay the construction. A replay the visitor asked for also runs with reduced motion. */
   replay?: number;
+  paused?: boolean;
+  /** 2 builds twice as fast. */
+  speed?: number;
+  onFinished?: (finished: boolean) => void;
 };
+
+const FADE_MS = 280;
 
 /**
  * Replaces only what differs from the previous frame. Most buildings are unchanged between two
@@ -47,6 +53,7 @@ function patch(current: Element, next: Element): void {
  */
 export function Skyline({
   series, theme, scale = "sqrt", counts = true, stats = true, animate = false, seconds = 3, replay = 0,
+  paused = false, speed = 1, onFinished,
 }: Props) {
   const id = "s" + useId().replace(/\W/g, "");
   const box = useRef<HTMLDivElement>(null), wide = useRef<HTMLDivElement>(null), narrow = useRef<HTMLDivElement>(null);
@@ -68,42 +75,74 @@ export function Skyline({
     return () => observer.disconnect();
   }, []);
 
-  // Construction replays for new data, a new duration, or on request. Restyling is instant.
-  const played = useRef<{ series: Series; seconds: number; animate: boolean; replay: number }>(undefined);
+  // Construction waits until a good part of the city is on screen, and stops while it is not.
+  const [visible, setVisible] = useState(false);
+  useEffect(() => {
+    const observer = new IntersectionObserver(([entry]) => setVisible(entry!.isIntersecting), { threshold: 0.25 });
+    observer.observe(box.current!);
+    return () => observer.disconnect();
+  }, []);
+
+  const progress = useRef(animate ? 0 : 1), generation = useRef(0);
+  const [finished, setFinished] = useState(!animate);
+
+  const paint = useEffectEvent((fade: boolean) => {
+    const target = (compact ? narrow : wide).current!;
+    const current = target.querySelector<SVGElement>(":scope > svg:not([data-leaving])");
+    // Two drawings are in the page during a fade, so each needs ids of its own.
+    if (fade) generation.current++;
+    const template = document.createElement("template");
+    template.innerHTML = renderSvg(series, theme, scale, progress.current, {
+      showCounts: counts, showStats: stats, compact, idPrefix: id + (compact ? "n" : "w") + (generation.current || ""),
+    }).trimEnd();
+    const next = template.content.firstElementChild!;
+    if (!current || !fade) {
+      if (current?.getAttribute("viewBox") === next.getAttribute("viewBox")) patch(current!, next);
+      else target.replaceChildren(next);
+      return;
+    }
+    const before = target.offsetHeight;
+    target.replaceChildren(next, current);
+    current.setAttribute("data-leaving", "");
+    current.animate({ opacity: [1, 0] }, { duration: FADE_MS, easing: "ease-out" }).finished.then(() => current.remove(), () => {});
+    const after = target.offsetHeight;
+    if (before !== after) target.animate({ height: [before + "px", after + "px"] }, { duration: FADE_MS, easing: "ease-out" });
+  });
+
+  // New data, a new duration or a request builds the city again. Anything else redraws it where it is.
+  const drawn = useRef<{ series: Series; theme: ThemeName; compact: boolean; seconds: number; animate: boolean; replay: number }>(undefined);
   useEffect(() => {
     if (compact === undefined) return;
-    const target = (compact ? narrow : wide).current!;
-    const paint = (progress: number) => {
-      const markup = renderSvg(series, theme, scale, progress, {
-        showCounts: counts, showStats: stats, compact, idPrefix: id + (compact ? "n" : "w"),
-      });
-      const template = document.createElement("template");
-      template.innerHTML = markup.trimEnd();
-      const current = target.firstElementChild, next = template.content.firstElementChild!;
-      const same = current?.getAttribute("viewBox") === next.getAttribute("viewBox");
-      if (current && same) patch(current, next); else target.replaceChildren(next);
-    };
-    const before = played.current;
+    const before = drawn.current;
+    drawn.current = { series, theme, compact, seconds, animate, replay };
+    const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
     const requested = before !== undefined && before.replay !== replay;
     const changed = !before || before.series !== series || before.seconds !== seconds || before.animate !== animate;
-    const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const remember = () => { played.current = { series, seconds, animate, replay }; };
-    if (!requested && !(changed && animate && !still)) { remember(); paint(1); return; }
+    if (requested || changed) progress.current = requested || (animate && !still) ? 0 : 1;
+    setFinished(progress.current === 1);
+    paint(!still && before?.compact === compact && (before.series !== series || before.theme !== theme));
+  }, [series, theme, scale, counts, stats, animate, seconds, replay, compact]);
 
-    const start = performance.now();
-    let frame = 0, last = -Infinity;
+  useEffect(() => {
+    if (finished || paused || !visible || compact === undefined) return;
+    let last: number | undefined;
     const step = (time: number) => {
-      const progress = Math.min(1, Math.max(0, (time - start) / (seconds * 1000)));
+      last ??= time;
       // 30 frames a second look smooth here and halve the work on slow phones.
-      if (progress === 1 || time - last >= 32) { last = time; paint(progress); }
-      if (progress < 1) frame = requestAnimationFrame(step);
-      else remember();
+      if (time - last >= 32) {
+        // A tab that was in the background continues where it stopped instead of jumping ahead.
+        progress.current = Math.min(1, progress.current + Math.min(time - last, 250) * speed / (seconds * 1000));
+        last = time;
+        paint(false);
+        if (progress.current === 1) { setFinished(true); return; }
+      }
+      frame = requestAnimationFrame(step);
     };
-    // Counts as played once it starts, so a restyle midway jumps to the finished city.
-    paint(0);
-    frame = requestAnimationFrame((time) => { remember(); step(time); });
+    let frame = requestAnimationFrame(step);
     return () => cancelAnimationFrame(frame);
-  }, [series, theme, scale, counts, stats, animate, seconds, replay, compact, id]);
+  }, [finished, paused, visible, speed, seconds, compact]);
+
+  useEffect(() => { onFinished?.(finished); }, [finished, onFinished]);
 
   const plan = useMemo(() => layout(series.days, scale, { counts, stats, compact }), [series, scale, counts, stats, compact]);
   const building = active === undefined ? undefined : plan.buildings[active];

@@ -16,6 +16,8 @@ export const RELEASE = { version: "v1.0.0-rc.1", commit: "a754b6c797251adf2a19d3
 export type InstallOptions = {
   theme: "auto" | ThemeName;
   days: Preset;
+  /** IANA name. Decides when the rolling window moves on. */
+  timezone: string;
   animate: boolean;
   duration: number;
   scale: Scale;
@@ -28,6 +30,7 @@ export function workflowInputs(o: InstallOptions): Record<string, string | numbe
   return {
     theme: o.theme,
     days: o.days,
+    ...(o.timezone !== "UTC" ? { timezone: o.timezone } : {}),
     animation: o.animate,
     ...(o.animate && o.duration !== 3 ? { duration: o.duration } : {}),
     ...(o.scale !== "sqrt" ? { scale: o.scale } : {}),
@@ -44,7 +47,7 @@ export function buildWorkflow(options: InstallOptions, username: string): string
 
 on:
   schedule:
-    - cron: '${minute} 2 * * *' # daily; GitHub may start it late
+    - cron: '${minute} */6 * * *' # every six hours; GitHub may start it late
   workflow_dispatch:
 
 permissions:

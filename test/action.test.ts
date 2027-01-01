@@ -152,7 +152,7 @@ test("publishing refuses a detached checkout", async (t) => {
 test("action.yml, the reusable workflow and the entry point agree on inputs", async () => {
   const [metadata, workflow, entry] = await Promise.all(["action.yml", ".github/workflows/generate.yml", "src/action.ts"].map((f) => readFile(path(f), "utf8")));
   const inputs = [...metadata!.split("\noutputs:")[0]!.split("\ninputs:")[1]!.matchAll(/^ {2}([a-z-]+):$/gm)].map((m) => m[1]!);
-  assert.equal(inputs.length, 17);
+  assert.equal(inputs.length, 20);
   for (const name of inputs) {
     assert.ok(metadata!.includes(`CC_${name.toUpperCase().replaceAll("-", "_")}: \${{ inputs.${name} }}`), name + " is passed on");
     assert.ok(new RegExp(`"${name}"|CC_${name.toUpperCase()}\\b`).test(entry!), name + " is read");

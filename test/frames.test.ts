@@ -12,9 +12,9 @@ const pixels = (svg: string): Pixels => {
 };
 
 test("frames drawn in parallel, finishing out of order, give the same bytes", async () => {
-  const one = await encodeAnimation(series, "graphite", "sqrt", 1, {}, pixels);
+  const one = await encodeAnimation(series, "graphite", "sqrt", { seconds: 1 }, {}, pixels);
   let running = 0, most = 0, calls = 0;
-  const parallel = await encodeAnimation(series, "graphite", "sqrt", 1, {}, async (svg) => {
+  const parallel = await encodeAnimation(series, "graphite", "sqrt", { seconds: 1 }, {}, async (svg) => {
     most = Math.max(most, ++running);
     await new Promise((done) => setTimeout(done, calls++ % 2 ? 1 : 8));
     running--;
@@ -26,7 +26,7 @@ test("frames drawn in parallel, finishing out of order, give the same bytes", as
 
 test("a failed frame fails the animation", async () => {
   let calls = 0;
-  await assert.rejects(encodeAnimation(series, "graphite", "sqrt", 1, {}, async (svg) => {
+  await assert.rejects(encodeAnimation(series, "graphite", "sqrt", { seconds: 1 }, {}, async (svg) => {
     if (++calls > 8) throw new Error("no memory");
     return pixels(svg);
   }, { lookahead: 4 }), /no memory/);

@@ -1,8 +1,8 @@
 import { appendFile, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { parseConfig, type RawConfig } from "./config.ts";
-import { dateRange, demoSeries, metrics, todayUtc } from "./data.ts";
-import { generate } from "./generate.ts";
+import { dateRange, demoSeries, metrics, todayIn } from "./data.ts";
+import { assetNames, refresh } from "./generate.ts";
 import { fetchGitHub } from "./github.ts";
 import { lostAllHistory } from "./history.ts";
 import { replaceAssets, safeOutputDir } from "./output.ts";
@@ -11,7 +11,7 @@ import { readmeSnippet } from "./snippet.ts";
 
 /** Entry point for action.yml. Inputs arrive as CC_* variables and are never put in a shell command. */
 const INPUTS = [
-  "username", "theme", "days", "scale", "animation", "duration", "format", "output-dir",
+  "username", "theme", "days", "timezone", "scale", "animation", "duration", "loop", "hold", "format", "output-dir",
   "show-counts", "show-stats", "exclude-repos", "include-private",
   "publish-branch", "replace-history",
 ] as const;
@@ -43,27 +43,31 @@ async function main() {
     if (token.startsWith("ghs_")) command("warning", "The built-in GITHUB_TOKEN cannot read your private repositories. Pass a personal token for include-private.");
   }
 
-  const dates = dateRange(todayUtc(), config.days);
+  const now = new Date();
+  const dates = dateRange(todayIn(config.timezone, now), config.days);
+  console.log(`Showing ${dates[0]} to ${dates.at(-1)} (today in ${config.timezone}).`);
   const series = demo
     ? demoSeries(dates, config.username)
     : await fetchGitHub(config.username, dates, token, {
       excludeRepos: config.excludeRepos, includePrivate: config.includePrivate, warn: (m) => command("warning", m),
     });
 
+  const names = assetNames(config), files = names.map((name) => `${dir}/${name}`);
+  const current = config.publishBranch
+    ? await readPublished(root, config.publishBranch, files)
+    : await Promise.all(files.map((file) => readFile(join(root, file)).catch(() => null)));
+  const published = (name: string) => current[names.indexOf(name)] ?? null;
+
   if (config.svg && !demo) {
-    const file = `${dir}/commitcity-${config.themes[0]}.svg`;
-    const previous = config.publishBranch
-      ? await readPublished(root, config.publishBranch, file)
-      : await readFile(join(root, file), "utf8").catch(() => null);
-    if (previous && lostAllHistory(previous, series)) {
+    const previous = published(names[0]!);
+    if (previous && lostAllHistory(Buffer.from(previous).toString("utf8"), series)) {
       throw new Error("GitHub now reports zero commits for every day that had some in the current image. The token has probably lost access. "
         + "If this is right, delete the old images and run again.");
     }
   }
 
-  const assets = await generate(series, config, console.log);
+  const { assets, changed } = await refresh(series, config, published, now, console.log);
   await replaceAssets(join(root, dir), assets);
-  const files = assets.map(({ name }) => `${dir}/${name}`);
   const committed = commit
     ? await commitAndPush(root, files, { branch: config.publishBranch, replaceHistory: config.replaceHistory })
     : false;
@@ -78,7 +82,7 @@ async function main() {
   if (env.GITHUB_STEP_SUMMARY) {
     const base = config.publishBranch ? `https://raw.githubusercontent.com/${env.GITHUB_REPOSITORY}/${config.publishBranch}/${dir}` : dir;
     await appendFile(env.GITHUB_STEP_SUMMARY,
-      `### CommitCity\n\nPaste this into your README:\n\n\`\`\`html\n${readmeSnippet(config, base)}\n\`\`\`\n`);
+      `### CommitCity\n\nChecked ${now.toISOString().slice(0, 16).replace("T", " ")} UTC. Showing ${dates[0]} to ${dates.at(-1)}, today in ${config.timezone}. ${changed ? "The images were updated." : "Nothing changed, so the images were kept."}\n\nPaste this into your README:\n\n\`\`\`html\n${readmeSnippet(config, base)}\n\`\`\`\n`);
   }
 }
 

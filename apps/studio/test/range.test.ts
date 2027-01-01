@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { resolveRange, type Range } from "../lib/range.ts";
+import { horizon, latestAnywhere, resolveRange, type Range } from "../lib/range.ts";
 
 const TODAY = "2027-01-01";
 const span = (range: Range, today = TODAY) => { const d = resolveRange(range, today); return [d[0], d.at(-1), d.length]; };
@@ -33,4 +33,17 @@ test("custom dates are inclusive and validated", () => {
   assert.throws(() => resolveRange(custom("2026-12-25", "2027-01-02"), TODAY), /after today/);
   assert.throws(() => resolveRange(custom("2026-02-29", "2026-03-01"), TODAY), /valid start date/);
   assert.throws(() => resolveRange(custom("2026-12-01", ""), TODAY), /valid end date/);
+});
+
+test("links made where tomorrow has begun open everywhere, and nothing later does", () => {
+  assert.equal(latestAnywhere(Date.parse("2026-12-31T09:59:59Z")), "2026-12-31");
+  assert.equal(latestAnywhere(Date.parse("2026-12-31T10:00:00Z")), "2027-01-01");
+  const link = { kind: "custom", from: "2026-12-30", to: "2027-01-02" } as const;
+  assert.equal(horizon(link, TODAY), "2027-01-02");
+  assert.equal(resolveRange(link, horizon(link, TODAY)).at(-1), "2027-01-02");
+  // A month that began elsewhere shows its first day; the current one never runs past today.
+  const january = { kind: "month", month: "2027-01" } as const;
+  assert.deepEqual(span(january, horizon(january, "2026-12-31")), [TODAY, TODAY, 1]);
+  assert.deepEqual(span(january, horizon(january, "2027-01-20")), [TODAY, "2027-01-20", 20]);
+  assert.equal(horizon({ kind: "days", days: 30 }, TODAY), TODAY);
 });

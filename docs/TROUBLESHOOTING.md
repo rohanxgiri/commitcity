@@ -28,7 +28,12 @@ No data is lost. The next run redraws the whole window. A single late or missing
 
 ## The image looks old
 
-Browsers and GitHub cache images for a few minutes. Reload without the cache. Today's count also stays as it was at the last run until the next one.
+Check **Updated** in the image, then compare it with the latest run in the **Actions** tab.
+
+- **No recent run:** GitHub starts scheduled runs late, often by hours. Select **Run workflow** to refresh now.
+- **A recent run that committed nothing:** the days and counts had not changed.
+- **The last day is yesterday:** set [`timezone`](CONFIGURATION.md#time-zone) to your own. The default is UTC.
+- **The run updated the image, but you see the old one:** browsers keep images for up to five minutes. Reload the page.
 
 ## A count looks wrong
 
@@ -36,7 +41,13 @@ Compare it with the [counting rules](AUTHENTICATION.md#which-commits-are-counted
 
 ## The animation does not play
 
-It plays once per page load; reload the page to see it again. If your system or GitHub settings reduce motion, you see the still image, or the GIF paused on its first frame.
+It rises for 3 seconds and then rests for 12, so wait a moment. If it never moves:
+
+- **Your system asks for less motion.** You then get the still image on purpose. On Windows this is **Settings → Accessibility → Visual effects → Animation effects**, on macOS **Accessibility → Display → Reduce motion**.
+- **Your GitHub account pauses animated images.** See **Settings → Accessibility → Motion** on GitHub.
+- **`loop` is `false`.** The animation then plays once, possibly before you scroll to it.
+
+If few days have commits, only those buildings rise and the movement is small.
 
 ## PowerShell reports `Unexpected argument`
 

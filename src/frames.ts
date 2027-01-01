@@ -36,8 +36,16 @@ export function rasterizeWith(
   }
 }
 
+export type Timing = {
+  /** Construction time. */
+  seconds?: number;
+  loop?: boolean;
+  /** How long the finished city stays before the loop starts again. */
+  hold?: number;
+};
+
 export async function encodeAnimation(
-  series: Series, theme: ThemeName, scale: Scale, seconds: number, options: RenderOptions,
+  series: Series, theme: ThemeName, scale: Scale, { seconds = 3, loop = true, hold = 12 }: Timing, options: RenderOptions,
   rasterize: (svg: string) => Pixels | Promise<Pixels>,
   { onProgress = () => {}, lookahead = 1 }: {
     onProgress?: (fraction: number) => void;
@@ -51,7 +59,11 @@ export async function encodeAnimation(
   const final = await frame(1);
   const samples = [final.rgba];
   for (const progress of [0, 0.35, 0.7]) samples.push((await frame(progress)).rgba);
-  const encoder = new GifEncoder(final.width, final.height, buildPalette(samples));
+  const encoder = new GifEncoder(final.width, final.height, buildPalette(samples), {
+    loop, comment: options.refreshed ? "CommitCity refreshed " + options.refreshed.at : "",
+  });
+  // Viewers that do not play GIFs show the first frame, so it is the finished city, not an empty street.
+  encoder.add({ rgba: final.rgba, delay: 100 / FPS });
 
   const queue: Promise<Pixels>[] = [];
   let next = 0;
@@ -64,6 +76,6 @@ export async function encodeAnimation(
     encoder.add({ rgba: (await queue.shift()!).rgba, delay: 100 / FPS });
     onProgress((i + 1) / last);
   }
-  encoder.add({ rgba: final.rgba, delay: 300 });
+  encoder.add({ rgba: final.rgba, delay: loop ? Math.round(hold * 100) : 300 });
   return encoder.finish();
 }

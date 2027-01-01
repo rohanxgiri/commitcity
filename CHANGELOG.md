@@ -8,6 +8,28 @@ This project follows [semantic versioning](https://semver.org).
 
 - CommitCity Studio, a website in `apps/studio` for exploring public commit history. It is separate from the Action and never installed with it. See [docs/STUDIO.md](docs/STUDIO.md).
 - Engine support for calendar months and exact date ranges, a compact layout for phones, and stable error codes. Existing images are byte-for-byte unchanged.
+- Studio builds the city when it comes into view, with pause, replay and speed controls, and fades between themes and dates.
+- Studio's recent ranges follow the visitor's own date and refresh while the page is open.
+
+## [1.0.0] - 2027-01-01
+
+First stable release.
+
+### Added
+
+- `timezone` decides which date is today. The default stays UTC.
+- `loop` and `hold`: the animation now repeats, with a 12-second rest on the finished city. Set `loop: false` to play it once.
+- The image shows when it was last updated, and each run's summary shows when it checked.
+
+### Changed
+
+- The documented schedule refreshes every six hours instead of once a day.
+- A refresh that finds the same days, counts and settings commits nothing.
+- GIFs start with the finished city for one frame, so places that do not play them no longer show an empty street.
+
+### Fixed
+
+- The release guide protected `v1` as well, which would have stopped later releases from moving it.
 
 ## [1.0.0-rc.1] - 2026-12-31
 

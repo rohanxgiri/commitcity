@@ -23,12 +23,8 @@ export function Hero({ series }: { series: Series }) {
     watchPage, () => document.documentElement.dataset.theme === "light" ? "paper" as const : "graphite" as const, () => undefined);
   return (
     <figure>
-      {theme ? <Skyline series={series} theme={theme} animate={false} /> : (
-        <>
-          <div className="only-dark"><Skyline series={series} theme="graphite" animate /></div>
-          <div className="only-light"><Skyline series={series} theme="paper" animate /></div>
-        </>
-      )}
+      <div className="only-dark"><Skyline series={series} theme={theme ?? "graphite"} animate /></div>
+      <div className="only-light"><Skyline series={series} theme={theme ?? "paper"} animate /></div>
       <figcaption className="mt-4 flex flex-wrap items-center justify-between gap-x-8 gap-y-3">
         <p className="max-w-[58ch] text-[.95rem] text-soft">
           One building per day, as tall as that day’s commits. Quiet days are parks. This city uses demo data.

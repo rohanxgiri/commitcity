@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 import type { ThemeName } from "../../../src/themes.ts";
 import { buildExplorerLink, buildSnippet, buildWorkflow, RELEASE, REPOSITORY, type InstallOptions } from "../lib/install.ts";
 import { PRESETS, type Preset } from "../lib/range.ts";
@@ -8,13 +8,19 @@ import type { StudioConfig } from "../lib/studio-config.ts";
 import { CodeBlock } from "./copy.tsx";
 import { Segments } from "./controls.tsx";
 
+/** Some browsers still report the old name of this one. */
+const browserZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone.replace("Asia/Calcutta", "Asia/Kolkata");
+
 export function Install({ config, siteUrl }: { config: StudioConfig; siteUrl: string | null }) {
   const [theme, setTheme] = useState<"auto" | ThemeName>("auto");
   // A profile always shows a rolling window, so a month or custom period cannot carry over.
   const [chosenDays, setDays] = useState<Preset>();
   const days = chosenDays ?? (config.range.kind === "days" ? config.range.days : 30);
+  const zone = useSyncExternalStore(() => () => {}, browserZone, () => "UTC");
+  const [useUtc, setUseUtc] = useState(false);
+  const timezone = useUtc ? "UTC" : zone;
   const options: InstallOptions = {
-    theme, days, animate: config.animate, duration: config.duration, scale: config.scale, counts: config.counts, stats: config.stats,
+    theme, days, timezone, animate: config.animate, duration: config.duration, scale: config.scale, counts: config.counts, stats: config.stats,
   };
   const name = config.username || "USERNAME";
 
@@ -22,7 +28,7 @@ export function Install({ config, siteUrl }: { config: StudioConfig; siteUrl: st
     <section id="install" aria-labelledby="install-title" className="scroll-mt-6 border-t border-line pt-10">
       <h2 id="install-title" className="headline text-2xl">Add it to your GitHub profile</h2>
       <p className="mt-3 max-w-[68ch] text-soft">
-        GitHub shows READMEs as static pages, so your profile displays images that a workflow draws once a day. Picking dates and inspecting single days works only here in the Studio. Animation, scale and labels follow your settings above.
+        GitHub shows READMEs as static pages, so your profile displays images that a workflow refreshes about every six hours. Picking dates and inspecting single days works only here in the Studio. Animation, scale and labels follow your settings above.
       </p>
 
       <div className="mt-7 grid gap-6 md:grid-cols-2">
@@ -32,6 +38,14 @@ export function Install({ config, siteUrl }: { config: StudioConfig; siteUrl: st
         />
         <Segments legend="Rolling window" value={days} onChange={setDays} options={PRESETS.map((n) => ({ value: n, label: `${n} days` }))} />
       </div>
+      {zone !== "UTC" && (
+        <div className="mt-6 max-w-md">
+          <Segments
+            legend="New day starts at midnight in" value={timezone} onChange={(value) => setUseUtc(value === "UTC")}
+            options={[{ value: zone, label: zone.replaceAll("_", " ") }, { value: "UTC", label: "UTC" }]}
+          />
+        </div>
+      )}
       <p className="mt-3 text-sm text-soft">
         {theme === "auto" ? "Automatic shows Graphite to visitors in dark mode and Paper in light mode." : "Every visitor sees this theme."}
       </p>

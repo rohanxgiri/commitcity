@@ -4,11 +4,11 @@ import { readFile } from "node:fs/promises";
 import { parseConfig, type RawConfig } from "../../../src/config.ts";
 import { buildExplorerLink, buildSnippet, buildWorkflow, publicSiteUrl, RELEASE, workflowInputs, type InstallOptions } from "../lib/install.ts";
 
-const base: InstallOptions = { theme: "auto", days: 30, animate: true, duration: 3, scale: "sqrt", counts: true, stats: true };
+const base: InstallOptions = { theme: "auto", days: 30, timezone: "UTC", animate: true, duration: 3, scale: "sqrt", counts: true, stats: true };
 const variants: InstallOptions[] = [
   base,
   { ...base, theme: "terminal", days: 90, animate: false },
-  { theme: "paper", days: 14, animate: true, duration: 4.5, scale: "linear", counts: false, stats: false },
+  { theme: "paper", days: 14, timezone: "Asia/Kolkata", animate: true, duration: 4.5, scale: "linear", counts: false, stats: false },
 ];
 
 test("workflows use only real inputs, with values the engine accepts", async () => {
@@ -21,6 +21,7 @@ test("workflows use only real inputs, with values the engine accepts", async () 
     }
     const config = parseConfig(raw as RawConfig);
     assert.equal(config.days, options.days);
+    assert.equal(config.timezone, options.timezone);
     assert.equal(config.gif, options.animate);
     assert.equal(config.scale, options.scale);
     assert.equal(config.showCounts, options.counts);
@@ -36,7 +37,7 @@ test("workflows are complete and pinned to a full commit, never a moving tag", (
     assert.doesNotMatch(yaml, /@v1\b/);
     assert.match(yaml, /workflow_dispatch:/);
     assert.match(yaml, /permissions:\n  contents: write/);
-    const minute = Number(/cron: '(\d+) 2 \* \* \*'/.exec(yaml)![1]);
+    const minute = Number(/cron: '(\d+) \*\/6 \* \* \*'/.exec(yaml)![1]);
     assert.ok(minute >= 7 && minute <= 52);
   }
   assert.equal(buildWorkflow(base, "Octocat"), buildWorkflow(base, "octocat"));

@@ -58,7 +58,7 @@ self.onmessage = async ({ data }: MessageEvent<GifJob>) => {
     // One core is left for the page and one encodes.
     const size = Math.min(4, Math.max(1, (navigator.hardwareConcurrency || 2) - 2));
     const gif = await encodeAnimation(
-      data.series, data.theme, data.scale, data.seconds, data.options,
+      data.series, data.theme, data.scale, { seconds: data.seconds }, data.options,
       rasterPool(size, { wasm: wasm!.buffer as ArrayBuffer, fonts, family }),
       { onProgress: (progress) => post({ progress }), lookahead: size * 2 },
     ) as Uint8Array<ArrayBuffer>;

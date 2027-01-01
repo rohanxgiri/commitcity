@@ -42,7 +42,11 @@ Links hold the whole configuration, for example:
 /studio?username=rohanxgiri&month=2026-12&scale=linear
 ```
 
-Ranges cover 1 to 90 days, both ends included, from 2008 up to today in UTC. GitHub dates a commit by its author's own calendar day.
+Ranges cover 1 to 90 days, both ends included, from 2008 up to today. GitHub dates a commit by its author's own calendar day.
+
+**Recent ranges** (14, 30, 60 and 90 days) end on the visitor's own date and move on at their midnight, even in a tab that stays open. Today's count is looked up again every ten minutes while the page is visible. If that fails, the last answer stays on screen. The server accepts dates up to the newest one anywhere on Earth, so a link made in Auckland opens in Honolulu.
+
+**Construction** starts when a quarter of the city is on screen and stops while it is not. Visitors who prefer reduced motion see the finished city, and can still press **Replay**.
 
 ## Connect live data
 

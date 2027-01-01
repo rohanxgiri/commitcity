@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { initWasm, Resvg } from "@resvg/resvg-wasm";
 import type { Series } from "./data.ts";
-import { encodeAnimation, GIF_SCALE, rasterizeWith } from "./frames.ts";
+import { encodeAnimation, GIF_SCALE, rasterizeWith, type Timing } from "./frames.ts";
 import type { Scale } from "./layout.ts";
 import type { RenderOptions } from "./render.ts";
 import { themes, type ThemeName } from "./themes.ts";
@@ -26,7 +26,7 @@ export async function rasterize(svg: string, theme: ThemeName, scale = GIF_SCALE
 }
 
 export async function renderGif(
-  series: Series, theme: ThemeName, scale: Scale, seconds = 3, options: RenderOptions = {},
+  series: Series, theme: ThemeName, scale: Scale, timing: Timing = {}, options: RenderOptions = {},
 ): Promise<Uint8Array> {
-  return encodeAnimation(series, theme, scale, seconds, options, (svg) => rasterize(svg, theme));
+  return encodeAnimation(series, theme, scale, timing, options, (svg) => rasterize(svg, theme));
 }

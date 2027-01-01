@@ -13,6 +13,18 @@ export const EARLIEST = "2008-01-01";
 
 export const isPreset = (n: number): n is Preset => (PRESETS as readonly number[]).includes(n);
 
+/** The newest date it is anywhere on Earth. Links and requests may reach it, whatever the server's own date. */
+export const latestAnywhere = (now = Date.now()): string => new Date(now + 14 * 3_600_000).toISOString().slice(0, 10);
+
+/**
+ * The last date a range may use for someone whose date is `today`. A shared link can come from
+ * where tomorrow has already begun, and it must open for everybody.
+ */
+export function horizon(range: Range, today: string): string {
+  const reach = range.kind === "custom" ? range.to : range.kind === "month" ? range.month + "-01" : today;
+  return reach > today ? reach : today;
+}
+
 /** Validates any range and lists its dates, both ends included. Errors are written for the visitor. */
 export function resolveRange(range: Range, today: string): string[] {
   if (range.kind === "days") {
@@ -32,7 +44,7 @@ export function resolveRange(range: Range, today: string): string[] {
       try { parseDate(date); } catch { throw new Error(`Enter a valid ${name} date.`); }
     }
     if (from > to) throw new Error("The start date must be on or before the end date.");
-    if (to > today) throw new Error("Dates after today (UTC) have no data yet.");
+    if (to > today) throw new Error("Dates after today have no data yet.");
   }
   if (from < EARLIEST) throw new Error("Choose dates from January 2008 onwards.");
   const days = (parseDate(to) - parseDate(from)) / 86_400_000 + 1;

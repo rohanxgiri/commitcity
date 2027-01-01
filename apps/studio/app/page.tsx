@@ -7,7 +7,7 @@ import { buildWorkflow, REPOSITORY } from "../lib/install.ts";
 import { demoFor } from "../lib/series.ts";
 
 const series = demoFor(dateRange("2026-12-31", 30));
-const workflow = buildWorkflow({ theme: "auto", days: 30, animate: true, duration: 3, scale: "sqrt", counts: true, stats: true }, "");
+const workflow = buildWorkflow({ theme: "auto", days: 30, timezone: "UTC", animate: true, duration: 3, scale: "sqrt", counts: true, stats: true }, "");
 
 export default function Home() {
   return (
@@ -42,7 +42,7 @@ export default function Home() {
           <div>
             <h2 id="install" className="headline text-3xl">Put it on your profile</h2>
             <p className="mt-4 max-w-[52ch] text-soft">
-              A workflow in your profile repository redraws the city every day. It uses GitHub’s built-in token, so there is nothing to renew and no server involved.
+              A workflow in your profile repository refreshes the city about every six hours. It uses GitHub’s built-in token, so there is nothing to renew and no server involved.
             </p>
             <ol className="mt-6 max-w-[52ch] list-decimal space-y-2 pl-5 marker:text-soft">
               <li>Save this file in your profile repository, the public one named after you.</li>

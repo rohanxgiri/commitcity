@@ -55,7 +55,7 @@ test("rejects malformed requests without contacting GitHub", async () => {
   for (const query of [
     "", "username=octocat", "username=-x&from=2026-12-30&to=2026-12-31", "username=a%2Fb&from=2026-12-30&to=2026-12-31",
     "username=octocat&from=2026-02-30&to=2026-03-01", "username=octocat&from=2026-12-31&to=2026-12-30",
-    "username=octocat&from=2026-12-30&to=2027-01-02", "username=octocat&from=2026-01-01&to=2026-12-31",
+    "username=octocat&from=2026-12-30&to=2027-01-03", "username=octocat&from=2026-01-01&to=2026-12-31",
     "username=octocat&from=2001-01-01&to=2001-01-02", OK + "&bust=1", OK + "&username=other",
   ]) assert.deepEqual(await error(await get(query)), [400, "invalid_request"], query);
   assert.deepEqual(await error(await get(OK, { "sec-fetch-site": "cross-site" })), [400, "invalid_request"]);
