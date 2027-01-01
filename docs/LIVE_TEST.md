@@ -43,7 +43,7 @@ On the test repository's page, check each row. GitHub's theme setting is under *
 
 Also check that:
 
-- the animation plays once and stops on the finished city;
+- the animation repeats, with a pause on the finished city;
 - both still images appear below it;
 - the page looks right on a phone.
 

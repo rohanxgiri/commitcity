@@ -12,6 +12,8 @@ test("defaults are safe and complete", () => {
   assert.equal(c.outputDir, "assets");
   assert.equal(c.includePrivate, false);
   assert.ok(c.showCounts && c.showStats);
+  assert.deepEqual([c.timezone, c.loop, c.duration, c.hold], ["UTC", true, 3, 12]);
+  assert.equal(parseConfig({ timezone: "Asia/Kolkata" }).timezone, "Asia/Kolkata");
 });
 
 test("animation and format combine predictably", () => {
@@ -34,7 +36,7 @@ test("invalid values are rejected", () => {
   const bad = [
     { username: "bad user" }, { username: "-x" }, { username: "a".repeat(40) }, { username: "$(id)" },
     { theme: "neon" }, { theme: "constructor" }, { days: "0" }, { days: "91" }, { days: "365" }, { days: "30.5" }, { days: "1e1" }, { days: "abc" },
-    { scale: "log" }, { duration: "0" }, { duration: "7" }, { format: "png" }, { animation: "yes" },
+    { timezone: "IST+5" }, { timezone: "$(id)" }, { loop: "twice" }, { hold: "0" }, { hold: "61" }, { scale: "log" }, { duration: "0" }, { duration: "7" }, { format: "png" }, { animation: "yes" },
     { "show-counts": "1" }, { "include-private": "maybe" }, { "exclude-repos": "just-a-name" }, { "exclude-repos": "a/b/c" },
     { "publish-branch": "-f" }, { "publish-branch": "a b" }, { "publish-branch": "x;y" }, { "replace-history": "true" },
   ];

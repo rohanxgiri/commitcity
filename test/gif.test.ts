@@ -24,3 +24,13 @@ test("identical frames merge into one longer delay", () => {
   for (let i = 0; i < 4; i++) encoder.add({ rgba, delay: 5 });
   assert.deepEqual(decode(encoder.finish()).delays, [20]);
 });
+
+test("looping and comments are optional and leave the picture alone", () => {
+  const rgba = new Uint8Array(16).fill(255);
+  const encode = (options?: object) => { const e = new GifEncoder(2, 2, [0xffffff], options); e.add({ rgba, delay: 5 }); return e.finish(); };
+  assert.equal(decode(encode()).loops, false);
+  const full = encode({ loop: true, comment: "CommitCity refreshed 2027-01-01T18:37Z" });
+  assert.equal(decode(full).loops, true);
+  assert.deepEqual(decode(full).canvas, decode(encode()).canvas);
+  assert.ok(Buffer.from(full).includes("2027-01-01T18:37Z"));
+});

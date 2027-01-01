@@ -2,7 +2,7 @@ import { readFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { parseConfig, type RawConfig } from "./config.ts";
-import { dateRange, demoSeries, normalizeDaily, todayUtc, type Series } from "./data.ts";
+import { dateRange, demoSeries, normalizeDaily, todayIn, type Series } from "./data.ts";
 import { generate } from "./generate.ts";
 import { fetchGitHub } from "./github.ts";
 import { replaceAssets } from "./output.ts";
@@ -15,12 +15,15 @@ Usage
   node src/cli.ts --input counts.json [options]
 
 Options
-  --days 30             UTC calendar days, 1-90
-  --end YYYY-MM-DD      Last day, inclusive (default: today, UTC)
+  --days 30             Calendar days, 1-90
+  --end YYYY-MM-DD      Last day, inclusive (default: today)
+  --timezone UTC        Decides which date is today, e.g. Asia/Kolkata
   --theme graphite      graphite | terminal | paper | auto (graphite + paper) | all
   --scale sqrt          sqrt | linear
   --format svg          svg | gif | both
   --duration 3          Construction time in seconds, 1-6
+  --loop true           Repeat the GIF; false plays it once
+  --hold 12             Seconds the finished city stays before repeating, 1-60
   --out dist            Output directory
   --show-counts true    Commit count under every building
   --show-stats true     Totals below the chart
@@ -40,7 +43,7 @@ async function main() {
   const { values: o, positionals, tokens } = parseArgs({
     allowPositionals: true, tokens: true,
     options: {
-      days: value, end: value, theme: value, scale: value, format: value, duration: value, out: value,
+      days: value, end: value, timezone: value, loop: value, hold: value, theme: value, scale: value, format: value, duration: value, out: value,
       "show-counts": value, "show-stats": value, input: value, username: value,
       "exclude-repo": { type: "string", multiple: true }, "include-private": flag, demo: flag, help: flag,
     },
@@ -67,13 +70,13 @@ async function main() {
   }
 
   const raw: RawConfig = {
-    username: offline ? undefined : o.username, theme: o.theme ?? "graphite", days: o.days, scale: o.scale,
-    format: o.format ?? "svg", duration: o.duration, "output-dir": o.out ?? "dist",
+    username: offline ? undefined : o.username, theme: o.theme ?? "graphite", days: o.days, timezone: o.timezone, scale: o.scale,
+    format: o.format ?? "svg", duration: o.duration, loop: o.loop, hold: o.hold, "output-dir": o.out ?? "dist",
     "show-counts": o["show-counts"], "show-stats": o["show-stats"],
     "exclude-repos": o["exclude-repo"]?.join(","), "include-private": o["include-private"] ? "true" : undefined,
   };
   const config = parseConfig(raw);
-  const dates = dateRange(o.end ?? todayUtc(), config.days);
+  const dates = dateRange(o.end ?? todayIn(config.timezone), config.days);
 
   let series: Series;
   if (o.demo) series = demoSeries(dates, o.username);

@@ -25,6 +25,38 @@ export function todayUtc(now = new Date()): string {
   return now.toISOString().slice(0, 10);
 }
 
+/** Returns an IANA time zone name such as Asia/Kolkata, or throws when it is not one. */
+export function checkTimeZone(timeZone: string): string {
+  try {
+    if (!/^[A-Za-z][A-Za-z0-9_+/-]*$/.test(timeZone)) throw new Error();
+    new Intl.DateTimeFormat("en-US", { timeZone });
+  } catch {
+    throw new Error(`Invalid timezone: "${timeZone}". Use a name such as UTC, Asia/Kolkata or America/New_York.`);
+  }
+  return timeZone;
+}
+
+/**
+ * The calendar date it is right now in a time zone.
+ *
+ * This only decides where a rolling window ends. It never moves commits between days: GitHub has
+ * already filed each commit under the date written in the commit itself.
+ */
+export function todayIn(timeZone: string, now = new Date()): string {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone, calendar: "gregory", numberingSystem: "latn", year: "numeric", month: "2-digit", day: "2-digit",
+  }).formatToParts(now);
+  const get = (type: string) => parts.find((p) => p.type === type)!.value;
+  return `${get("year")}-${get("month")}-${get("day")}`;
+}
+
+/** When images were refreshed, to the minute, and the time zone to show it in. */
+export type Refreshed = { at: string; timeZone: string };
+
+export function refreshedAt(now: Date, timeZone: string): Refreshed {
+  return { at: now.toISOString().slice(0, 16) + "Z", timeZone };
+}
+
 /** The `days` consecutive UTC dates ending on `end`, inclusive, oldest first. */
 export function dateRange(end: string, days: number): string[] {
   if (!Number.isInteger(days) || days < 1 || days > MAX_DAYS) {
@@ -33,6 +65,23 @@ export function dateRange(end: string, days: number): string[] {
   const endMs = parseDate(end);
   return Array.from({ length: days }, (_, i) =>
     new Date(endMs - (days - 1 - i) * DAY_MS).toISOString().slice(0, 10));
+}
+
+/** Every date from `from` to `to`, both inclusive. */
+export function dateSpan(from: string, to: string): string[] {
+  const days = (parseDate(to) - parseDate(from)) / DAY_MS + 1;
+  if (days < 1) throw new Error("The start date must not be after the end date.");
+  if (days > MAX_DAYS) throw new Error(`A date range can cover at most ${MAX_DAYS} days.`);
+  return dateRange(to, days);
+}
+
+/** First and last date of a calendar month given as YYYY-MM. */
+export function monthSpan(month: string): { from: string; to: string } {
+  const from = month + "-01";
+  const start = new Date(parseDate(from));
+  // Day 0 of the next month is the last day of this one, whatever its length.
+  const to = new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth() + 1, 0)).toISOString().slice(0, 10);
+  return { from, to };
 }
 
 /** Sums rows per date and fills missing dates with zero. */

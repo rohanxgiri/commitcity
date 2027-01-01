@@ -10,6 +10,14 @@ export type Frame = { rgba: Uint8Array; delay: number };
 const TRANSPARENT = 255;
 const EXACT_COLORS = 48;
 
+/** Plain typed arrays instead of Buffer, so the encoder also runs in browsers. */
+function concat(parts: Uint8Array[]): Uint8Array {
+  const out = new Uint8Array(parts.reduce((size, part) => size + part.length, 0));
+  let at = 0;
+  for (const part of parts) { out.set(part, at); at += part.length; }
+  return out;
+}
+
 const key = (rgba: Uint8Array, i: number) => (rgba[i]! << 16) | (rgba[i + 1]! << 8) | rgba[i + 2]!;
 
 /** Up to 255 colors: the most common ones exactly, the rest (antialiasing) by median cut. */
@@ -89,7 +97,7 @@ function lzw(pixels: Uint8Array): Uint8Array {
   return Uint8Array.from(out);
 }
 
-/** Streams frames into a play-once GIF; no NETSCAPE loop extension is ever written. */
+/** Streams frames into a GIF that plays once, or for ever with `loop`. */
 export class GifEncoder {
   private readonly width: number;
   private readonly height: number;
@@ -99,11 +107,15 @@ export class GifEncoder {
   private canvas: Uint8Array | null = null;
   private pending: { body: Uint8Array; delay: number } | null = null;
 
-  constructor(width: number, height: number, palette: number[]) {
+  constructor(width: number, height: number, palette: number[], { loop = false, comment = "" } = {}) {
     this.width = width; this.height = height; this.palette = palette;
-    const header = [...Buffer.from("GIF89a"), width & 255, width >> 8, height & 255, height >> 8, 0xf7, 0, 0];
+    const header = [...new TextEncoder().encode("GIF89a"), width & 255, width >> 8, height & 255, height >> 8, 0xf7, 0, 0];
     for (let i = 0; i < 256; i++) { const c = palette[i] ?? 0; header.push(c >> 16, (c >> 8) & 255, c & 255); }
     this.chunks.push(Uint8Array.from(header));
+    const ascii = (value: string) => [value.length, ...new TextEncoder().encode(value)];
+    // The NETSCAPE2.0 extension with a count of 0, which means "repeat without end".
+    if (loop) this.chunks.push(Uint8Array.from([0x21, 0xff, ...ascii("NETSCAPE2.0"), 3, 1, 0, 0, 0]));
+    if (comment) this.chunks.push(Uint8Array.from([0x21, 0xfe, ...ascii(comment), 0]));
   }
 
   private nearest(color: number): number {
@@ -123,7 +135,14 @@ export class GifEncoder {
   add({ rgba, delay }: Frame): void {
     const { width: W, height: H } = this;
     const indexed = new Uint8Array(W * H);
-    for (let i = 0; i < indexed.length; i++) indexed[i] = rgba[i * 4 + 3]! < 128 ? TRANSPARENT : this.nearest(key(rgba, i * 4));
+    // Flat artwork is mostly runs of one color, so remembering the last one skips most lookups.
+    let lastKey = -1, lastIndex = 0;
+    for (let i = 0; i < indexed.length; i++) {
+      if (rgba[i * 4 + 3]! < 128) { indexed[i] = TRANSPARENT; continue; }
+      const k = key(rgba, i * 4);
+      if (k !== lastKey) { lastKey = k; lastIndex = this.nearest(k); }
+      indexed[i] = lastIndex;
+    }
 
     let x0 = 0, y0 = 0, x1 = W - 1, y1 = H - 1;
     const previous = this.canvas;
@@ -144,7 +163,7 @@ export class GifEncoder {
     this.flush();
     this.pending = {
       delay,
-      body: Buffer.concat([
+      body: concat([
         Uint8Array.of(TRANSPARENT, 0, 0x2c, x0 & 255, x0 >> 8, y0 & 255, y0 >> 8, w & 255, w >> 8, h & 255, h >> 8, 0),
         lzw(pixels),
       ]),
@@ -162,6 +181,6 @@ export class GifEncoder {
 
   finish(): Uint8Array {
     this.flush();
-    return Buffer.concat([...this.chunks, Uint8Array.of(0x3b)]);
+    return concat([...this.chunks, Uint8Array.of(0x3b)]);
   }
 }

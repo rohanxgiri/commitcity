@@ -1,0 +1,91 @@
+@import "tailwindcss";
+
+/* Interface face. Its width axis gives the headline the proportions of building signage. */
+@font-face {
+  font-family: "Archivo"; font-display: swap; font-weight: 100 900; font-stretch: 62% 125%;
+  src: url("../node_modules/@fontsource-variable/archivo/files/archivo-latin-wdth-normal.woff2") format("woff2");
+}
+/* The engine's own fonts. Each theme names its family, and browsers fetch only the ones in use. */
+@font-face { font-family: "Inter"; font-weight: 400; font-display: swap; src: url("../../../fonts/Inter-400.ttf") format("truetype"); }
+@font-face { font-family: "Inter"; font-weight: 600; font-display: swap; src: url("../../../fonts/Inter-600.ttf") format("truetype"); }
+@font-face { font-family: "JetBrains Mono"; font-weight: 400; font-display: swap; src: url("../../../fonts/JetBrainsMono-400.ttf") format("truetype"); }
+@font-face { font-family: "JetBrains Mono"; font-weight: 700; font-display: swap; src: url("../../../fonts/JetBrainsMono-700.ttf") format("truetype"); }
+@font-face { font-family: "Gelasio"; font-weight: 400; font-display: swap; src: url("../../../fonts/Gelasio-400.ttf") format("truetype"); }
+@font-face { font-family: "Gelasio"; font-weight: 600; font-display: swap; src: url("../../../fonts/Gelasio-600.ttf") format("truetype"); }
+
+:root {
+  color-scheme: dark;
+  --ground: #101214; --panel: #181b1f; --line: #2f343a; --edge: #6f7781;
+  --ink: #eceded; --soft: #a3aab3; --amber: #e7ac78; --alert: #f0a08c;
+}
+:root[data-theme="light"] {
+  color-scheme: light;
+  --ground: #e9ebec; --panel: #f6f7f7; --line: #cbd0d4; --edge: #7c848c;
+  --ink: #1a1d20; --soft: #535b64; --amber: #8a4b16; --alert: #a03520;
+}
+
+@theme inline {
+  --color-ground: var(--ground); --color-panel: var(--panel); --color-line: var(--line); --color-edge: var(--edge);
+  --color-ink: var(--ink); --color-soft: var(--soft); --color-amber: var(--amber); --color-alert: var(--alert);
+  --font-sans: "Archivo", "Helvetica Neue", Arial, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+@layer base {
+  html { background: var(--ground); color: var(--ink); -webkit-text-size-adjust: 100%; }
+  body { font-family: var(--font-sans); font-size: 1rem; line-height: 1.55; }
+  h1, h2, h3 { text-wrap: balance; }
+  p { text-wrap: pretty; }
+  button, select, summary { cursor: pointer; }
+  button:disabled { cursor: not-allowed; }
+  :focus-visible { outline: 2px solid var(--amber); outline-offset: 2px; }
+  ::selection { background: var(--amber); color: var(--ground); }
+}
+
+@layer components {
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: .5rem; min-height: 2.75rem;
+    padding: .5rem 1.1rem; border: 1px solid var(--edge); border-radius: 3px; font-weight: 500; line-height: 1.2;
+  }
+  .btn:hover:not(:disabled) { border-color: var(--ink); }
+  .btn:disabled { opacity: .5; }
+  .btn-solid { background: var(--ink); border-color: var(--ink); color: var(--ground); }
+  .btn-solid:hover:not(:disabled) { background: color-mix(in srgb, var(--ink) 86%, var(--ground)); }
+  .field {
+    width: 100%; min-height: 2.75rem; padding: .5rem .75rem; border: 1px solid var(--edge); border-radius: 3px;
+    background: var(--panel); color: var(--ink); font-size: 1rem;
+  }
+  .link { text-decoration: underline; text-decoration-color: var(--edge); text-underline-offset: .22em; }
+  .link:hover { text-decoration-color: currentColor; }
+
+  /* A row of radio buttons drawn as one control. */
+  .segments { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; border: 1px solid var(--edge); border-radius: 3px; }
+  .segments label { position: relative; display: grid; place-items: center; min-height: 2.6rem; padding: .25rem .4rem; text-align: center; color: var(--soft); cursor: pointer; }
+  .segments label + label { border-left: 1px solid var(--line); }
+  .segments label:hover { color: var(--ink); }
+  .segments input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+  .segments label:has(:checked) { color: var(--ink); box-shadow: inset 0 -2px var(--amber); background: var(--panel); }
+  .segments label:has(:focus-visible) { outline: 2px solid var(--amber); outline-offset: 2px; z-index: 1; }
+
+  .check { display: flex; align-items: center; gap: .65rem; min-height: 2.5rem; cursor: pointer; }
+  .check input { width: 1.1rem; height: 1.1rem; accent-color: var(--amber); }
+  input[type="range"] { width: 100%; height: 2rem; accent-color: var(--amber); }
+
+  /* Both drawings are in the page before scripts run, so the right one reserves its space at once. */
+  .skyline { container-type: inline-size; }
+  .skyline svg { display: block; width: 100%; height: auto; }
+  .skyline .wide, .skyline .narrow { position: relative; overflow: clip; }
+  .skyline [data-leaving] { position: absolute; inset: 0; pointer-events: none; }
+  .skyline .narrow { display: none; }
+  @container (max-width: 619px) {
+    .skyline .wide { display: none; }
+    .skyline .narrow { display: block; }
+  }
+}
+
+@layer utilities {
+  .only-light { display: none; }
+  :root[data-theme="light"] .only-light { display: block; }
+  :root[data-theme="light"] .only-dark { display: none; }
+  .headline { font-stretch: 118%; font-weight: 560; letter-spacing: -.015em; line-height: 1.08; }
+}

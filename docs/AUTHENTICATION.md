@@ -50,6 +50,6 @@ GitHub decides, [by these rules](https://docs.github.com/en/account-and-profile/
 
 **Bots.** Commits authored by a bot account, including CommitCity's own, belong to the bot and are not counted. Automation that commits under your name and email looks the same as your own work, so leave those repositories out with `exclude-repos`.
 
-**Time zones.** The window runs over UTC dates. GitHub assigns each commit to a day using the time zone recorded in the commit, so a late-night commit appears on your local date.
+**Time zones.** GitHub assigns each commit to a day using the time zone recorded in the commit, so a late-night commit appears on your local date. CommitCity keeps those dates unchanged. The [`timezone`](CONFIGURATION.md#time-zone) option only decides which date is today, and so where the window ends.
 
 **Many repositories.** GitHub lists at most 100 repositories per request. When a range has more, CommitCity splits it into shorter ranges until every commit is accounted for. If a single day is still incomplete, the run fails.
