@@ -125,13 +125,14 @@ async function main() {
         if (!names.has(repository.toLowerCase())) missed.set(repository, (missed.get(repository) ?? 0) + 1);
       }
       for (const [name, n] of missed) console.log(`        not credited: ${n} commits in ${name}`);
-      check(Math.abs(inside.length - total) <= Math.max(2, total * 0.1), `${username}: totals agree within 10%`);
+      // Search cannot find co-authored commits, which GitHub credits too, so only a shortfall is a fault.
+      check(total >= inside.length * 0.9 - 1, `${username}: nothing that search finds is missing`);
     } catch (error) { console.log(`      ${username}: Studio ${total} commits on ${active} days; not compared (${(error as Error).message})`); }
   }
   console.log(`
-Small differences are normal. Search includes commits GitHub does not credit, such as unlinked ones or
-forks; its index lags; and it can list a commit under another branch. Repositories "not credited" are
-usually forks. Studio far below search, or an active person's own repositories missing, means lost access.`);
+Studio above search is normal: GitHub also credits co-authored commits, which author search leaves out,
+and the search index lags. Count "Co-authored-by" lines in a clone to confirm. Repositories "not credited"
+are usually forks. Studio far below search, or an active person's repositories missing, means lost access.`);
 }
 
 await main().catch((error) => {

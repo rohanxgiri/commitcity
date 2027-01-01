@@ -193,7 +193,7 @@ function Statistics({ series }: { series: Series }) {
             </tbody>
           </table>
         </div>
-        <p className="mt-2 max-w-[60ch] text-sm text-soft">GitHub dates a commit by its author’s own calendar day. Ranges end no later than today in UTC.</p>
+        <p className="mt-2 max-w-[60ch] text-sm text-soft">Counts are the commits GitHub credits to this person, co-authored ones included. GitHub dates a commit by its author’s own calendar day. Ranges end no later than today in UTC.</p>
       </details>
     </section>
   );

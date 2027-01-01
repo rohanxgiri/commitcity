@@ -1,7 +1,7 @@
 import { defineConfig } from "@playwright/test";
 
 const server = (port: number, env: Record<string, string> = {}) => ({
-  command: `npx next start -H 127.0.0.1 -p ${port}`, url: `http://127.0.0.1:${port}/`, env, reuseExistingServer: false,
+  command: `"${process.execPath}" node_modules/next/dist/bin/next start -H 127.0.0.1 -p ${port}`, url: `http://127.0.0.1:${port}/`, env, reuseExistingServer: false,
 });
 // Shaped like credentials so the page enables live mode. Every test answers /api/commits itself.
 const placeholders = { GITHUB_APP_ID: "test", GITHUB_APP_INSTALLATION_ID: "1", GITHUB_APP_PRIVATE_KEY: "-----BEGIN not a key-----" };

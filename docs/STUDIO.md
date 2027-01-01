@@ -76,6 +76,22 @@ The check confirms that the App and its installation have read-only metadata and
 
 Afterwards store the `.pem` file somewhere safe or delete it. You can create a new key at any time.
 
+### Live verification
+
+Checked on 1 January 2027 with the App described above, for December 2026:
+
+| User | Studio | Independent source |
+| --- | --- | --- |
+| `rohanxgiri` | 15 commits in 4 repositories | Commit search: the same on all 31 days |
+| `torvalds` | 354 in 1 | Commit search: the same on all 31 days |
+| `gaearon` | 25 in 1 | Commit search: 24, one day differs by one |
+| `octocat` | 0 | Commit search: 0 in own repositories |
+| `antfu` | 762 in 50 | Commit search: 417. The rest checked in Git, see below |
+
+GitHub credits co-authored commits, and author search does not find them. Clones of six of `antfu`'s busiest repositories give these authored plus co-authored commits, against Studio's figure: 113 and 113, 87 and 87, 21 and 21, 63 and 61, 152 and 148, 38 and 32. Names were matched by text there, so small differences are expected.
+
+Also checked: 90 days of `sindresorhus` (84 repositories), months back to January 2012, February of a leap year, and ranges across new year. Two adjoining ranges add up to the whole. Unknown users and organizations are reported as not found.
+
 ## Deploy to Vercel
 
 1. In Vercel, import the repository.
@@ -102,7 +118,7 @@ Studio needs no database, storage or paid service.
 - **A lookup** usually makes one GitHub request and never more than 12. It is abandoned after about 25 seconds. The function may run for 45.
 - **Caching:** Vercel's CDN keeps answers for 10 minutes when the range includes the last two days, otherwise 6 hours. Expired answers can be served once more while a fresh one loads, and for up to 6 hours while GitHub is failing. A new deployment starts with an empty cache.
 - **Free plan allowances** (checked December 2026): 1 million CDN requests, 1 million function calls, 4 CPU hours and 100 GB of transfer a month. A first visit makes about 25 requests, so CDN requests run out first, at roughly 40,000 first visits. Vercel then pauses the site instead of billing. The free plan is for non-commercial use.
-- **GitHub's allowance** is shared by all visitors and refills hourly. The verification script prints its size.
+- **GitHub's allowance** is 5,000 points an hour, shared by all visitors. A lookup normally costs one point, even for 90 days and 84 repositories.
 
 ## Security
 
