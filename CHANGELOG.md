@@ -2,6 +2,10 @@
 
 This project follows [semantic versioning](https://semver.org).
 
+## [1.0.0] - 2027-01-01
+
+First stable release. The code is the same as in 1.0.0-rc.1, which has since passed a run started by the daily schedule.
+
 ## [1.0.0-rc.1] - 2026-12-31
 
 ### Added

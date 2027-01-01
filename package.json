@@ -1,6 +1,6 @@
 {
   "name": "commitcity",
-  "version": "1.0.0-rc.1",
+  "version": "1.0.0",
   "private": true,
   "description": "Turn daily GitHub commit counts into an animated architectural skyline for your profile README.",
   "license": "MIT",
