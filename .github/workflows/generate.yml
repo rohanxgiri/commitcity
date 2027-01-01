@@ -7,9 +7,12 @@ on:
       username: { type: string, default: '', description: GitHub username. Defaults to the repository owner. }
       theme: { type: string, default: auto, description: 'auto, graphite, terminal, paper or all.' }
       days: { type: number, default: 30, description: Rolling window from 1 to 90 days. }
+      timezone: { type: string, default: UTC, description: IANA time zone that decides which date is today. }
       scale: { type: string, default: sqrt, description: sqrt or linear. }
-      animation: { type: boolean, default: true, description: Also generate a play-once GIF. }
+      animation: { type: boolean, default: true, description: Also generate an animated GIF. }
       duration: { type: number, default: 3, description: Construction time in seconds from 1 to 6. }
+      loop: { type: boolean, default: true, description: Repeat the animation. }
+      hold: { type: number, default: 12, description: Seconds the finished city stays before repeating. }
       format: { type: string, default: auto, description: 'auto, svg, gif or both.' }
       output-dir: { type: string, default: assets, description: Folder for generated images. }
       show-counts: { type: boolean, default: true, description: Show commit counts. }
@@ -63,9 +66,12 @@ jobs:
           username: ${{ inputs.username }}
           theme: ${{ inputs.theme }}
           days: ${{ inputs.days }}
+          timezone: ${{ inputs.timezone }}
           scale: ${{ inputs.scale }}
           animation: ${{ inputs.animation }}
           duration: ${{ inputs.duration }}
+          loop: ${{ inputs.loop }}
+          hold: ${{ inputs.hold }}
           format: ${{ inputs.format }}
           output-dir: ${{ inputs.output-dir }}
           show-counts: ${{ inputs.show-counts }}

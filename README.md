@@ -9,13 +9,11 @@ Your daily commits, drawn as a city skyline for your GitHub profile. Each day is
   <img alt="Example CommitCity skyline built from synthetic data" src="examples/commitcity-paper.gif" width="100%">
 </picture>
 
-A GitHub Actions workflow redraws the city every day. There is no server, no account to create, and no token to renew for public repositories.
+A GitHub Actions workflow refreshes the city about every six hours. There is no server, no account to create, and no token to renew for public repositories.
 
 > Every image on this page uses synthetic demo data.
 
 ## Quick start
-
-> **Release candidate:** `v1` is not out yet. Until then, replace `@v1` with `@v1.0.0-rc.1` in the examples.
 
 You need a [profile repository](https://docs.github.com/en/account-and-profile/how-tos/profile-customization/managing-your-profile-readme): a public repository with the same name as your username.
 
@@ -26,7 +24,7 @@ name: CommitCity
 
 on:
   schedule:
-    - cron: '17 2 * * *'
+    - cron: '17 */6 * * *' # every six hours; GitHub may start it late
   workflow_dispatch:
 
 permissions:
@@ -39,6 +37,7 @@ jobs:
       theme: auto
       days: 30
       animation: true
+      # timezone: Asia/Kolkata # your own time zone, so the window moves on at your midnight
 ```
 
 **2. Run it once.** Open **Actions → CommitCity → Run workflow**. It commits four images to `assets/`.
@@ -69,7 +68,7 @@ Visitors see Graphite in dark mode and Paper in light mode. Anyone who prefers r
 - **Equal counts are equally tall** anywhere in the image. The exact count is printed under each plot.
 - **Building styles** come from the height and the date. They carry no other meaning.
 - **The scale is relative to your busiest day**, which always reaches the top. The default square-root scale keeps quiet days visible next to busy ones, and the image names the scale it uses.
-- **The window rolls.** A 30-day city always shows the latest 30 days. Today's building is still growing, because the day is not over.
+- **The window rolls.** A 30-day city always shows the latest 30 days, today included, even without commits. Each new day adds a plot on the right and drops the oldest. Today's building is still growing, because the day is not over.
 
 ## Options
 
@@ -80,9 +79,12 @@ Add any of these under `with:`.
 | `username` | repository owner | Any GitHub username |
 | `theme` | `auto` | `auto` (Graphite and Paper), `graphite`, `terminal`, `paper`, `all` |
 | `days` | `30` | 1 to 90. Ranges over 31 days wrap into rows |
+| `timezone` | `UTC` | An [IANA name](https://en.wikipedia.org/wiki/List_of_tz_database_time_zones) such as `Asia/Kolkata`. Decides which date is [today](docs/CONFIGURATION.md#time-zone) |
 | `scale` | `sqrt` | `sqrt`, `linear` |
 | `animation` | `true` | `true`, `false` |
 | `duration` | `3` | Construction time, 1 to 6 seconds |
+| `loop` | `true` | `true` repeats the animation, `false` plays it once |
+| `hold` | `12` | Seconds the finished city stays before repeating, 1 to 60 |
 | `format` | `auto` | `auto`, `svg`, `gif`, `both` |
 | `output-dir` | `assets` | A folder inside your repository |
 | `show-counts` | `true` | `true`, `false` |
@@ -92,7 +94,7 @@ Add any of these under `with:`.
 | `publish-branch` | current branch | Keep images on [their own branch](docs/CONFIGURATION.md#repository-size) |
 | `replace-history` | `false` | With `publish-branch`, keep only the latest images |
 
-Daily animated images add roughly 200 MB a year to your repository's history. [Repository size](docs/CONFIGURATION.md#repository-size) shows how to avoid that.
+Animated images add roughly 200 MB a year or more to your repository's history. [Repository size](docs/CONFIGURATION.md#repository-size) shows how to avoid that.
 
 [Configuration](docs/CONFIGURATION.md) covers these in detail, along with using the action in your own job.
 

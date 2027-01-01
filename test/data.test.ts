@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { dateRange, normalizeDaily, parseDate, metrics, todayUtc } from "../src/data.ts";
+import { checkTimeZone, dateRange, normalizeDaily, parseDate, metrics, refreshedAt, todayIn, todayUtc } from "../src/data.ts";
 
 test("UTC calendar is inclusive and crosses leap days and years", () => {
   assert.deepEqual(dateRange("2024-03-01", 3), ["2024-02-28", "2024-02-29", "2024-03-01"]);
@@ -29,4 +29,45 @@ test("daily normalization sums duplicates, fills zero days and rejects bad rows"
   for (const commits of [-1, 1.5, NaN, "3" as any]) assert.throws(() => normalizeDaily(dates, [{ date: dates[0]!, commits }]));
   assert.throws(() => normalizeDaily(dates, [{ date: "2026-12-01", commits: 8 }], true), /outside/);
   assert.throws(() => normalizeDaily(dates, [null as any]), /object/);
+});
+
+test("today depends on the time zone, on both sides of UTC and across daylight saving", () => {
+  const at = (timeZone: string, iso: string) => todayIn(timeZone, new Date(iso));
+  // Kolkata's midnight is 18:30 UTC.
+  assert.equal(at("Asia/Kolkata", "2026-12-31T18:29:59Z"), "2026-12-31");
+  assert.equal(at("Asia/Kolkata", "2026-12-31T18:30:00Z"), "2027-01-01");
+  assert.equal(at("UTC", "2026-12-31T23:59:59Z"), "2026-12-31");
+  assert.equal(at("UTC", "2027-01-01T00:00:00Z"), "2027-01-01");
+  assert.equal(at("Pacific/Kiritimati", "2026-12-31T10:00:00Z"), "2027-01-01"); // UTC+14
+  assert.equal(at("Pacific/Pago_Pago", "2027-01-01T10:59:59Z"), "2026-12-31"); // UTC-11
+  assert.equal(at("Asia/Kolkata", "2028-02-28T18:30:00Z"), "2028-02-29"); // leap day
+  assert.equal(at("Asia/Kolkata", "2027-02-28T18:30:00Z"), "2027-03-01");
+  assert.equal(at("America/New_York", "2026-07-01T03:59:00Z"), "2026-06-30"); // summer: UTC-4
+  assert.equal(at("America/New_York", "2026-12-01T04:59:00Z"), "2026-11-30"); // winter: UTC-5
+  for (const bad of ["Mars/Base", "", "+05:30", "Asia/Kolkata\n"]) assert.throws(() => checkTimeZone(bad), /Invalid timezone/);
+});
+
+test("over 800 local midnights the window moves by exactly one day and always ends today", () => {
+  for (const [timeZone, hour] of [["UTC", "00:00"], ["Asia/Kolkata", "18:30"]] as const) {
+    let previous = dateRange(todayIn(timeZone, new Date(Date.parse(`2026-12-01T${hour}:00Z`) - 1000)), 30);
+    for (let i = 0; i < 800; i++) { // two new years and the 2028 leap day
+      const midnight = Date.parse(`2026-12-01T${hour}:00Z`) + i * 86_400_000;
+      const window = dateRange(todayIn(timeZone, new Date(midnight)), 30);
+      assert.equal(new Set(window).size, 30);
+      assert.deepEqual(window.slice(0, -1), previous.slice(1), "drops the oldest day, adds one on the right");
+      assert.deepEqual(dateRange(todayIn(timeZone, new Date(midnight + 86_399_000)), 30), window, "stays put until midnight");
+      previous = window;
+    }
+  }
+});
+
+test("a day without commits still gets its place at the end", () => {
+  const dates = dateRange("2027-01-02", 30);
+  const days = normalizeDaily(dates, [{ date: "2027-01-01", commits: 4 }], true);
+  assert.equal(days.length, 30);
+  assert.deepEqual(days.slice(-2), [{ date: "2027-01-01", commits: 4 }, { date: "2027-01-02", commits: 0 }]);
+});
+
+test("refresh times are kept to the minute", () => {
+  assert.deepEqual(refreshedAt(new Date("2027-01-01T19:07:42.123Z"), "Asia/Kolkata"), { at: "2027-01-01T19:07Z", timeZone: "Asia/Kolkata" });
 });

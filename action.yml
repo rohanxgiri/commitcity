@@ -15,15 +15,24 @@ inputs:
   days:
     description: Rolling window in days, from 1 to 90. 14, 30, 60 and 90 are the designed views.
     default: '30'
+  timezone:
+    description: IANA time zone that decides which date is today, such as Asia/Kolkata. Never moves commits between days.
+    default: UTC
   scale:
     description: sqrt or linear.
     default: sqrt
   animation:
-    description: Also generate a play-once animated GIF.
+    description: Also generate an animated GIF.
     default: 'true'
   duration:
     description: Construction time in seconds, from 1 to 6.
     default: '3'
+  loop:
+    description: Repeat the animation. When false it plays once.
+    default: 'true'
+  hold:
+    description: Seconds the finished city stays before the animation repeats, from 1 to 60.
+    default: '12'
   format:
     description: auto (SVG, plus GIF when animation is true), svg, gif, or both.
     default: auto
@@ -96,9 +105,12 @@ runs:
         CC_USERNAME: ${{ inputs.username }}
         CC_THEME: ${{ inputs.theme }}
         CC_DAYS: ${{ inputs.days }}
+        CC_TIMEZONE: ${{ inputs.timezone }}
         CC_SCALE: ${{ inputs.scale }}
         CC_ANIMATION: ${{ inputs.animation }}
         CC_DURATION: ${{ inputs.duration }}
+        CC_LOOP: ${{ inputs.loop }}
+        CC_HOLD: ${{ inputs.hold }}
         CC_FORMAT: ${{ inputs.format }}
         CC_OUTPUT_DIR: ${{ inputs.output-dir }}
         CC_SHOW_COUNTS: ${{ inputs.show-counts }}
