@@ -6,7 +6,7 @@ It is a separate npm package with its own lockfile. The GitHub Action installs f
 
 ## Run it locally
 
-Needs Node.js 24 or newer.
+Needs Node.js 24. Newer versions work too, with a warning from npm.
 
 ```sh
 cd apps/studio
@@ -72,15 +72,15 @@ GitHub's GraphQL API always needs a token, and the `GITHUB_TOKEN` from GitHub Ac
 
 The check confirms that the App and its installation have read-only metadata and nothing else, that no private repository is reachable, and that daily counts agree with GitHub's public commit search, a separate API it calls without credentials.
 
-**Do not skip step 11.** GitHub's documentation does not say whether an App with only metadata access can see every user's public contributions. A total of zero for somebody active means it cannot.
+**Do not skip step 11.** GitHub's documentation does not promise that an App with only metadata access can see every user's public contributions. It could on 1 January 2027; see [Live verification](#live-verification). A total of zero for somebody active would mean that this changed.
 
 Afterwards store the `.pem` file somewhere safe or delete it. You can create a new key at any time.
 
 ## Deploy to Vercel
 
 1. In Vercel, import the repository.
-2. Set **Root Directory** to `apps/studio`. Keep **Include source files outside of the Root Directory** on: the engine and fonts live two levels up.
-3. Leave the framework (Next.js) and the commands as detected. Choose Node.js 24.x.
+2. Set **Root Directory** to `apps/studio`. Keep **Include files outside the root directory in the Build Step** on: the engine and fonts live two levels up.
+3. Leave the framework (Next.js) and the commands as detected. `package.json` selects Node.js 24, whatever the project setting says.
 4. Add the environment variables below, then deploy.
 5. Add a rate limit rule. The free plan includes one: **Firewall → Configure → New Rule**, request path equals `/api/commits`, action **Rate Limit**, 30 requests per 60 seconds per IP address.
 6. Set `NEXT_PUBLIC_SITE_URL` to the final address and redeploy. This enables the "Explore my commit history" link in the installation steps.

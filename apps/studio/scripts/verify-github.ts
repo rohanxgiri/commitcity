@@ -27,26 +27,48 @@ const get = async (path: string, token?: string) => {
   return { status: response.status, headers: response.headers, body: await response.json().catch(() => ({})) as any };
 };
 
-/** Public commits by author date from commit search, or null when search cannot list them all. */
-async function search(username: string): Promise<{ days: Map<string, number>; repositories: number } | null> {
-  const seen = new Map<string, string>(), repos = new Set<string>();
+/** Repositories GitHub credits this person with commits in, all public. Not available for over 100. */
+async function creditedRepositories(username: string, token: string): Promise<string[] | null> {
+  const query = `query($login:String!,$from:DateTime!,$to:DateTime!){user(login:$login){contributionsCollection(from:$from,to:$to){
+    commitContributionsByRepository(maxRepositories:100){repository{nameWithOwner isPrivate}}}}}`;
+  const response = await fetch("https://api.github.com/graphql", {
+    method: "POST", headers: { Authorization: "Bearer " + token, "User-Agent": "CommitCity" },
+    body: JSON.stringify({ query, variables: { login: username, from: from + "T00:00:00Z", to: to + "T23:59:59Z" } }),
+  });
+  const groups = (await response.json() as any).data.user.contributionsCollection.commitContributionsByRepository as { repository: { nameWithOwner: string; isPrivate: boolean } }[];
+  return groups.length >= 100 ? null : groups.filter((g) => !g.repository.isPrivate).map((g) => g.repository.nameWithOwner);
+}
+
+/** One uncredentialed search page. Waits when GitHub's limit of ten a minute is reached. */
+async function searchPage(query: string, page: number): Promise<any> {
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const { status, headers, body } = await get(`/search/commits?per_page=100&page=${page}&q=${encodeURIComponent(query)}`);
+    if (status === 200 && !body.incomplete_results) return body;
+    if (status === 422) return { total_count: 0, items: [] }; // nothing searchable, such as an account without repositories
+    const reset = Number(headers.get("x-ratelimit-reset")) * 1000 - Date.now();
+    await new Promise((done) => setTimeout(done, status === 200 ? 2000 : Math.min(65_000, Math.max(2000, reset + 1000))));
+  }
+  throw new Error("commit search is unavailable");
+}
+
+/**
+ * Commits by author date, by repository. The scope is essential: an unscoped search also finds
+ * mirrors and strangers' repositories that carry the person's email, which GitHub never credits.
+ */
+async function search(username: string, scope: string): Promise<{ sha: string; date: string; repository: string }[]> {
   // One day wider each side: search filters in UTC, while a commit keeps its author's own date.
   const pad = (date: string, n: number) => new Date(Date.parse(date) + n * 86_400_000).toISOString().slice(0, 10);
-  for (let page = 1; page <= 5; page++) {
-    const q = `author:${username} author-date:${pad(from, -1)}..${pad(to, 1)}`;
-    const { status, body } = await get(`/search/commits?per_page=100&page=${page}&q=${encodeURIComponent(q)}`);
-    if (status !== 200 || body.incomplete_results || body.total_count > 500) return null;
+  const found = [];
+  for (let page = 1; page <= 10; page++) {
+    const body = await searchPage(`author:${username} author-date:${pad(from, -1)}..${pad(to, 1)} ${scope}`, page);
+    if (body.total_count > 1000) throw new Error("more than 1000 commits, use a shorter period");
     for (const item of body.items) {
       const date = String(item.commit.author.date).slice(0, 10);
-      if (date < from || date > to || item.repository.fork) continue;
-      seen.set(item.sha, date);
-      repos.add(item.repository.full_name);
+      if (date >= from && date <= to) found.push({ sha: item.sha as string, date, repository: item.repository.full_name as string });
     }
     if (page * 100 >= body.total_count) break;
   }
-  const days = new Map<string, number>();
-  for (const date of seen.values()) days.set(date, (days.get(date) ?? 0) + 1);
-  return { days, repositories: repos.size };
+  return found;
 }
 
 async function main() {
@@ -86,17 +108,30 @@ async function main() {
       continue;
     }
     const { total, active } = metrics(days);
-    const independent = await search(username);
-    if (!independent) { console.log(`      ${username}: Studio ${total} commits on ${active} days; too many for commit search to list, not compared`); continue; }
-    const other = [...independent.days.values()].reduce((a, b) => a + b, 0);
-    const different = days.filter((d) => d.commits !== (independent.days.get(d.date) ?? 0));
-    console.log(`      ${username}: Studio ${total} commits on ${active} days; search ${other} in ${independent.repositories} repositories; ${different.length} days differ`);
-    for (const d of different.slice(0, 8)) console.log(`        ${d.date}: Studio ${d.commits}, search ${independent.days.get(d.date) ?? 0}`);
-    check(!(total === 0 && other > 0), `${username}: the App can see this person's public commits`);
+    try {
+      const credited = await creditedRepositories(username, token);
+      if (!credited) { console.log(`      ${username}: Studio ${total} commits; over 100 repositories, use a shorter period to compare`); continue; }
+      const inside = [];
+      for (let i = 0; i < credited.length; i += 6) inside.push(...await search(username, credited.slice(i, i + 6).map((r) => "repo:" + r).join(" ")));
+      const byDay = new Map<string, number>();
+      for (const { date } of inside) byDay.set(date, (byDay.get(date) ?? 0) + 1);
+      const different = days.filter((d) => d.commits !== (byDay.get(d.date) ?? 0));
+      console.log(`      ${username}: Studio ${total} commits on ${active} days in ${credited.length} repositories; search finds ${inside.length} there; ${different.length} of ${days.length} days differ`);
+      for (const d of different.slice(0, 8)) console.log(`        ${d.date}: Studio ${d.commits}, search ${byDay.get(d.date) ?? 0}`);
+      // The list above came from the App. This one does not, so it reveals repositories the App cannot see.
+      const names = new Set(credited.map((r) => r.toLowerCase()));
+      const missed = new Map<string, number>();
+      for (const { repository } of await search(username, "user:" + username)) {
+        if (!names.has(repository.toLowerCase())) missed.set(repository, (missed.get(repository) ?? 0) + 1);
+      }
+      for (const [name, n] of missed) console.log(`        not credited: ${n} commits in ${name}`);
+      check(Math.abs(inside.length - total) <= Math.max(2, total * 0.1), `${username}: totals agree within 10%`);
+    } catch (error) { console.log(`      ${username}: Studio ${total} commits on ${active} days; not compared (${(error as Error).message})`); }
   }
   console.log(`
-Small differences are normal: search includes commits GitHub does not credit as contributions, such as
-unmerged or unlinked ones, and its index lags. Studio at zero, or far below search, means missing access.`);
+Small differences are normal. Search includes commits GitHub does not credit, such as unlinked ones or
+forks; its index lags; and it can list a commit under another branch. Repositories "not credited" are
+usually forks. Studio far below search, or an active person's own repositories missing, means lost access.`);
 }
 
 await main().catch((error) => {
