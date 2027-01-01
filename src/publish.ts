@@ -31,10 +31,13 @@ async function remoteTip(root: string, branch: string): Promise<string | null> {
   return git(root, ["rev-parse", "FETCH_HEAD"]);
 }
 
-/** Reads a file as currently published on a branch, or null when it is not there. */
-export async function readPublished(root: string, branch: string, file: string): Promise<string | null> {
+/** Reads files as currently published on a branch. A file that is not there is null. */
+export async function readPublished(root: string, branch: string, files: string[]): Promise<(Uint8Array | null)[]> {
   const tip = await remoteTip(root, branch);
-  return tip && git(root, ["show", `${tip}:${file}`]).catch(() => null);
+  return Promise.all(files.map(async (file) => tip
+    ? run("git", ["show", `${tip}:${file}`], { cwd: root, timeout: 120_000, encoding: "buffer", maxBuffer: 64 * 1024 * 1024 })
+      .then(({ stdout }) => stdout, () => null)
+    : null));
 }
 
 /**

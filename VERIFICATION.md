@@ -1,8 +1,8 @@
 # Verification record: 1.0.0
 
-Live integration: passed
+Live integration: pending
 
-Checked on 2026-12-31 and 2027-01-01 with 1.0.0-rc.1. Version 1.0.0 contains the same code.
+The results below are for 1.0.0-rc.1, checked on 2026-12-31 and 2027-01-01. Version 1.0.0 has since changed.
 
 ## Passed
 

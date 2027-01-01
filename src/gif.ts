@@ -89,7 +89,7 @@ function lzw(pixels: Uint8Array): Uint8Array {
   return Uint8Array.from(out);
 }
 
-/** Streams frames into a play-once GIF; no NETSCAPE loop extension is ever written. */
+/** Streams frames into a GIF that plays once, or for ever with `loop`. */
 export class GifEncoder {
   private readonly width: number;
   private readonly height: number;
@@ -99,11 +99,15 @@ export class GifEncoder {
   private canvas: Uint8Array | null = null;
   private pending: { body: Uint8Array; delay: number } | null = null;
 
-  constructor(width: number, height: number, palette: number[]) {
+  constructor(width: number, height: number, palette: number[], { loop = false, comment = "" } = {}) {
     this.width = width; this.height = height; this.palette = palette;
     const header = [...Buffer.from("GIF89a"), width & 255, width >> 8, height & 255, height >> 8, 0xf7, 0, 0];
     for (let i = 0; i < 256; i++) { const c = palette[i] ?? 0; header.push(c >> 16, (c >> 8) & 255, c & 255); }
     this.chunks.push(Uint8Array.from(header));
+    const ascii = (value: string) => [value.length, ...new TextEncoder().encode(value)];
+    // The NETSCAPE2.0 extension with a count of 0, which means "repeat without end".
+    if (loop) this.chunks.push(Uint8Array.from([0x21, 0xff, ...ascii("NETSCAPE2.0"), 3, 1, 0, 0, 0]));
+    if (comment) this.chunks.push(Uint8Array.from([0x21, 0xfe, ...ascii(comment), 0]));
   }
 
   private nearest(color: number): number {

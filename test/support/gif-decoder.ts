@@ -6,7 +6,7 @@ export function decode(gif: Uint8Array) {
   const u16 = (at: number) => gif[at]! | (gif[at + 1]! << 8);
   const width = u16(6), height = u16(8), palette = gif.slice(13, 13 + 768);
   const canvas = new Uint8Array(width * height * 4), delays: number[] = [];
-  let at = 13 + 768, loops = false, clear = -1;
+  let at = 13 + 768, loops = false, clear = -1, first: Uint8Array | null = null;
   while (gif[at] !== 0x3b) {
     if (gif[at] === 0x21) {
       if (gif[at + 1] === 0xff) loops = true;
@@ -48,6 +48,7 @@ export function decode(gif: Uint8Array) {
       const to = ((y + Math.floor(i / w)) * width + x + i % w) * 4;
       canvas.set([palette[p * 3]!, palette[p * 3 + 1]!, palette[p * 3 + 2]!, 255], to);
     });
+    first ??= canvas.slice();
   }
-  return { width, height, canvas, delays, loops };
+  return { width, height, canvas, first: first!, delays, loops };
 }

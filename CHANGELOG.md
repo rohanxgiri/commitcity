@@ -4,7 +4,23 @@ This project follows [semantic versioning](https://semver.org).
 
 ## [1.0.0] - 2027-01-01
 
-First stable release. The code is the same as in 1.0.0-rc.1, which has since passed a run started by the daily schedule.
+First stable release.
+
+### Added
+
+- `timezone` decides which date is today. The default stays UTC.
+- `loop` and `hold`: the animation now repeats, with a 12-second rest on the finished city. Set `loop: false` to play it once.
+- The image shows when it was last updated, and each run's summary shows when it checked.
+
+### Changed
+
+- The documented schedule refreshes every six hours instead of once a day.
+- A refresh that finds the same days, counts and settings commits nothing.
+- GIFs start with the finished city for one frame, so places that do not play them no longer show an empty street.
+
+### Fixed
+
+- The release guide protected `v1` as well, which would have stopped later releases from moving it.
 
 ## [1.0.0-rc.1] - 2026-12-31
 

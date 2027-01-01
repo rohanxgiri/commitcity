@@ -13,7 +13,11 @@ Images are named `commitcity-<theme>.svg` and `commitcity-<theme>.gif`. The name
 | `true` | `svg` | SVG only |
 | `true` | `gif` | GIF only, without a reduced-motion still |
 
-GIFs play once and stop on the finished city.
+## Animation
+
+The city rises for `duration` seconds (3 by default) and then stays finished for `hold` seconds (12 by default) before it starts again. Firefox starts README images when the page loads, and other browsers when the image is near the screen, so an animation that plays once is often over before anyone looks at it. Set `loop: false` if you prefer that.
+
+Visitors who ask their system for less motion get the still SVG. The first frame of every GIF is the finished city, so places that do not play GIFs show it too.
 
 `output-dir` must be a relative folder made of letters, numbers, `.`, `_`, `-` and `/`. Absolute paths, `..`, `.git`, `.github` and symbolic links are refused. CommitCity writes and commits only its own files in that folder. If you switch themes, delete the old images yourself.
 
@@ -21,7 +25,15 @@ GIFs play once and stop on the finished city.
 
 14, 30, 60 and 90 days are the designed views, and any number from 1 to 90 works. Longer ranges wrap into rows that share one scale.
 
+The last day is always today, even before its first commit. Each new day adds a plot on the right and removes the oldest one.
+
 365 days is not supported. At a size where counts stay readable, it would need twelve rows and an animation several times larger.
+
+## Time zone
+
+`timezone` decides which date counts as today, and so when the window moves on. With `Asia/Kolkata` that happens at 18:30 UTC.
+
+It never moves commits between days. GitHub files each commit under the date in the commit itself, in the author's own time zone, and CommitCity keeps that date. Choose the zone you commit from, otherwise your late-evening or early-morning commits can wait hours to appear.
 
 ## Scales
 
@@ -29,11 +41,13 @@ GIFs play once and stop on the finished city.
 
 ## Schedule
 
-`cron: '17 2 * * *'` means 02:17 UTC daily. GitHub does not guarantee the start time, and runs can be delayed or dropped at busy times such as the start of an hour. Runs in the same repository never overlap. If several are waiting, GitHub keeps only the newest.
+`cron: '17 */6 * * *'` means 17 minutes past 00:00, 06:00, 12:00 and 18:00 UTC. GitHub does not guarantee the start time. Runs are often hours late and can be dropped, so a new day may take a few hours to appear. Several runs a day keep one missed run from costing a whole day. **Run workflow** in the Actions tab refreshes at any time. Runs in the same repository never overlap. If several are waiting, GitHub keeps only the newest.
+
+A run that finds the same days, counts and settings commits nothing. **Updated** in the image is therefore the time of the last refresh that changed something, which is at most about a day ago. The run's summary page shows every check.
 
 ## Repository size
 
-Visitors only download the current images, but Git keeps every old version. GIFs barely compress between versions, so daily updates add up:
+Visitors only download the current images, but Git keeps every old version. GIFs barely compress between versions, so updates add up:
 
 | Setup | Added per year | Trade-off |
 | --- | --- | --- |
@@ -42,7 +56,7 @@ Visitors only download the current images, but Git keeps every old version. GIFs
 | `animation: false` | about 3 MB | Still images only |
 | `publish-branch` with `replace-history` | almost nothing | Force-pushes one dedicated branch; needs full image URLs |
 
-These come from simulated daily updates of a busy 30-day profile. Quieter profiles add less. GitHub recommends keeping a repository under 10 GB.
+These come from simulating one update a day on a busy 30-day profile. Refreshing every six hours adds up to four times as much if you commit around the clock, and little more if you commit in one part of the day. Quieter profiles add less. GitHub recommends keeping a repository under 10 GB.
 
 **Keep only the latest images.** This stores the images on a branch of their own with a single commit:
 

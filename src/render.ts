@@ -1,9 +1,13 @@
 import { drawBuilding, r } from "./architecture.ts";
-import type { Series } from "./data.ts";
+import type { Refreshed, Series } from "./data.ts";
 import { axisTicks, constructionProgress, groundProgress, layout, lightingProgress, scaledHeight, type Scale } from "./layout.ts";
 import { themes, type ThemeName } from "./themes.ts";
 
-export type RenderOptions = { showCounts?: boolean; showStats?: boolean };
+export type RenderOptions = {
+  showCounts?: boolean; showStats?: boolean;
+  /** Shown next to the totals, and kept in the file so the next run can tell whether anything changed. */
+  refreshed?: Refreshed;
+};
 
 const ESCAPES: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&apos;" };
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ESCAPES[c]!);
@@ -14,6 +18,14 @@ function dateLabel(date: string, year = false): string {
   return new Date(date + "T00:00:00Z").toLocaleDateString("en-US", {
     month: "short", day: "numeric", timeZone: "UTC", ...(year ? { year: "numeric" } : {}),
   });
+}
+
+/** For example "Jan 2, 00:37 GMT+5:30". */
+function refreshLabel({ at, timeZone }: Refreshed): string {
+  const get = (options: Intl.DateTimeFormatOptions) => new Date(at).toLocaleString("en-US", { timeZone, ...options });
+  const zone = new Intl.DateTimeFormat("en-US", { timeZone, timeZoneName: "short" })
+    .formatToParts(new Date(at)).find((p) => p.type === "timeZoneName")!.value;
+  return `${get({ month: "short", day: "numeric" })}, ${get({ hour: "2-digit", minute: "2-digit", hourCycle: "h23" })} ${zone}`;
 }
 
 const SOURCES = { demo: "Demo data", file: "Local input", github: "GitHub commits" };
@@ -39,7 +51,7 @@ export function renderSvg(
   const peaks = series.days.filter((d) => d.commits === stats.max).length;
   const isPeak = (commits: number) => stats.max > 0 && commits === stats.max && peaks <= 3;
 
-  let out = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-labelledby="title desc">
+  let out = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img"${options.refreshed ? ` data-refreshed="${options.refreshed.at}"` : ""} aria-labelledby="title desc">
 <title id="title">CommitCity — ${esc(series.username)} — ${t.label}</title>
 <desc id="desc">${esc(summary)}</desc>
 <defs>${l.rows.map((row) => `<clipPath id="row${row.row}"><rect x="0" y="${row.base - plotHeight - 2}" width="${W}" height="${plotHeight + 2}"/></clipPath>`).join("")}</defs>
@@ -108,6 +120,7 @@ export function renderSvg(
       out += text(x, y + 27, value, `fill="${t.title}" font-family="${t.titleFont}" font-size="19" font-weight="${t.titleWeight}"`);
       out += text(x, y + 43, label, `fill="${t.muted}" font-size="10" letter-spacing=".6"`);
     });
+    if (options.refreshed) out += text(W - 24, y + 43, `Updated ${refreshLabel(options.refreshed)}`, `font-size="10" text-anchor="end" fill="${t.muted}"`);
   }
   return out + "</g></svg>\n";
 }
